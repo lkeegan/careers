@@ -1,6 +1,6 @@
 import content from '../content/careers.js';
 import { apply, entryRoute, GOAL_POINTS, legalActions } from '../engine.js';
-import { COLOURS, drawBoard, placeTokens, squarePreview } from './board.js';
+import { COLOURS, drawBoard, placeTokens, squarePreview, turnBoard } from './board.js';
 import { DEGREES, describeAction, describeCard, describeLog, describeSpace, landingResults, money } from './describe.js';
 import { balanceFormula } from './formula.js';
 import { playMove, showDice } from './playback.js';
@@ -58,11 +58,16 @@ function goalFields() {
 
 let animation;
 
+// The board can still be turned while a move is playing.
+const lockChoices = (locked) => {
+  for (const id of ['actions', 'offers', 'deal', 'quit', 'new']) $(id).inert = locked;
+};
+
 function stopAnimation() {
   animation?.abort();
   animation = null;
   $('rolling').replaceChildren();
-  $('choices').inert = false;
+  lockChoices(false);
 }
 
 async function receive(next) {
@@ -96,7 +101,7 @@ async function receive(next) {
       !document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     const controller = new AbortController();
     animation = controller;
-    $('choices').inert = true;
+    lockChoices(true);
     try {
       await playMove(board, before.game, next.game.playback, controller.signal);
     } catch (error) {
@@ -411,6 +416,8 @@ $('deal').onclick = () => {
   openDialog('Make a deal', h('label', {}, 'With', who), body);
   fill();
 };
+
+$('turn-board').onclick = () => turnBoard(board);
 
 $('quit').onclick = () => {
   const me = actor();

@@ -1,15 +1,16 @@
-import { squarePreview } from './board.js';
+import { squarePreview, turn, turned } from './board.js';
 
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 /** Take the shorter way round. */
-const turn = (angle) => ((angle + 180) % 360 + 360) % 360 - 180;
+const shortest = (angle) => ((angle + 180) % 360 + 360) % 360 - 180;
 
 /** Lift a square off the board, turning it upright. Any click or key puts it back. */
 export function zoomSquare(dialog, content, board, { pos, spot, angle }, label) {
   if (dialog.open) return;
-  const from = board.svg.getBoundingClientRect();
+  const from = board.svg.parentNode.getBoundingClientRect();
   const { x, y, width } = board.svg.viewBox.baseVal;
   const scale = from.width / width;
+  const start = turned(spot);
 
   const square = squarePreview(content, pos);
   const face = square.viewBox.baseVal;
@@ -21,12 +22,12 @@ export function zoomSquare(dialog, content, board, { pos, spot, angle }, label) 
   dialog.showModal();
 
   const to = square.getBoundingClientRect();
-  const dx = from.left + (spot.x - x) * scale - (to.left + to.width / 2);
-  const dy = from.top + (spot.y - y) * scale - (to.top + to.height / 2);
+  const dx = from.left + (start.x - x) * scale - (to.left + to.width / 2);
+  const dy = from.top + (start.y - y) * scale - (to.top + to.height / 2);
   const options = { duration: still.matches ? 0 : 420, easing: 'cubic-bezier(.3, 0, .2, 1)', fill: 'both' };
   const animations = [
     square.animate({ transform: [
-      `translate(${dx}px, ${dy}px) rotate(${turn(angle)}deg) scale(${face.width * scale / to.width})`,
+      `translate(${dx}px, ${dy}px) rotate(${shortest(angle + turn)}deg) scale(${face.width * scale / to.width})`,
       'translate(0px, 0px) rotate(0deg) scale(1)',
     ] }, options),
     dialog.animate({ backgroundColor: ['rgb(8 11 26 / 0)', 'rgb(8 11 26 / .75)'] }, options),

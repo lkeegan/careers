@@ -143,9 +143,9 @@ dialog button { margin: 8px 8px 0 0; }
 
 @media (max-width: 900px) { #game { grid-template-columns: minmax(0, 1fr); height: auto; } #table { max-width: none; } aside { overflow: visible; } }
 
-#board { aspect-ratio: 1; box-shadow: 0 5px 24px #0005; }
+#board { aspect-ratio: 1; }
 #board text, #landing text, #zoom text { text-anchor: middle; font-family: 'Arial Narrow', 'Liberation Sans', Arial, sans-serif; }
-#board svg { background: #37271b; user-select: none; }
+#board svg { background: #37271b; user-select: none; box-shadow: 0 0 24px #0005; }
 .space { cursor: pointer; }
 .space:hover > :first-child, .space:focus-visible > :first-child { fill: #fff8a2; stroke: #992e14; stroke-width: 6; }
 .cards .invite { background: var(--invite); }

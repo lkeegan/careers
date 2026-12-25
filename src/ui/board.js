@@ -220,6 +220,46 @@ export function squarePreview(c, pos) {
   return svg;
 }
 
+/** How far this screen has turned the board, in degrees clockwise. Kept between games. */
+export let turn = 0;
+
+/** Where a spot on the board appears once turned. */
+export function turned({ x, y }) {
+  for (let i = turn / 90 % 4; i > 0; i--) [x, y] = [2000 - y, x];
+  return { x, y };
+}
+
+let shown = 0; // the angle on screen, which lags behind turn while the board moves
+let frame;
+
+// Set the board and its pawns together. Separate CSS animations drift apart in Safari.
+function showTurn({ svg, tokens }, angle) {
+  shown = angle;
+  const radians = angle * Math.PI / 180;
+  tokens.style.setProperty('--turn', `${angle}deg`);
+  // Shrink just enough on the way round for the corners to stay within the table.
+  svg.style.transform = `rotate(${angle}deg) scale(${1 / (Math.abs(Math.cos(radians)) + Math.abs(Math.sin(radians)))})`;
+}
+
+export function turnBoard(board) {
+  cancelAnimationFrame(frame);
+  turn += 90;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return showTurn(board, turn);
+  // Give the board its own layer while it turns, so that it is not redrawn each time.
+  const { style } = board.svg;
+  style.willChange = 'transform';
+  const from = shown;
+  let start;
+  const step = (now) => {
+    start ??= now;
+    const t = Math.min(1, (now - start) / 700);
+    showTurn(board, from + (turn - from) * (1 - Math.cos(t * Math.PI)) / 2);
+    if (t < 1) frame = requestAnimationFrame(step);
+    else style.willChange = '';
+  };
+  frame = requestAnimationFrame(step);
+}
+
 /** Pointing at a square calls onPick. Clicking it also calls onOpen with its place on the board. */
 export function drawBoard(c, onPick, onOpen) {
   const lay = layout(c);
@@ -264,6 +304,8 @@ export function drawBoard(c, onPick, onOpen) {
   svg.append(details);
   const tokens = el('g', { 'pointer-events': 'none' });
   svg.append(tokens);
+  cancelAnimationFrame(frame);
+  showTurn({ svg, tokens }, turn);
   return { svg, tokens, lay };
 }
 
@@ -318,10 +360,11 @@ export function placeTokens({ tokens, lay }, players, active) {
     const here = spots.flatMap((s, j) => s === spot ? [j] : []);
     const k = here.indexOf(i);
     const scale = here.length === 1 ? 1 : players[i].pos.path ? .41 : .8;
-    const x = spot.x + (k % 3 - (Math.min(here.length, 3) - 1) / 2) * 78 * scale;
-    const y = spot.y + (here.length > 3 ? (k < 3 ? -50 : 50) * scale : 0);
+    const dx = (k % 3 - (Math.min(here.length, 3) - 1) / 2) * 78 * scale;
+    const dy = (here.length > 3 ? (k < 3 ? -50 : 50) * scale : 0);
     const token = tokens.children[i];
-    token.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+    // Pawns stay upright and side by side however the board is turned.
+    token.style.transform = `translate(${spot.x}px, ${spot.y}px) rotate(calc(-1 * var(--turn))) translate(${dx}px, ${dy}px) scale(${scale})`;
     token.classList.toggle('active', i === active);
   });
 }

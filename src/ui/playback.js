@@ -1,4 +1,4 @@
-import { boardSpot, placeTokens } from './board.js';
+import { boardSpot, placeTokens, turned } from './board.js';
 
 // Opposite faces add to seven. Each pip occupies one cell of a 3×3 grid.
 const pips = [[5], [1, 9], [1, 5, 9], [1, 3, 7, 9], [1, 3, 5, 7, 9], [1, 3, 4, 6, 7, 9]];
@@ -61,8 +61,8 @@ async function runPawn(board, positions, active, steps, duration, signal) {
     animate(legs, { transform: ['scaleY(0)', 'scaleY(1)'] }, options);
     await lift.finished;
   };
-  const origin = boardSpot(board.lay, positions[player].pos);
-  let facing = boardSpot(board.lay, steps[0].pos).x < origin.x ? -1 : 1;
+  const across = (pos) => turned(boardSpot(board.lay, pos)).x;
+  let facing = across(steps[0].pos) < across(positions[player].pos) ? -1 : 1;
   try {
     legs.style.scale = facing + ' 1';
     legs.removeAttribute('visibility');
@@ -80,9 +80,7 @@ async function runPawn(board, positions, active, steps, duration, signal) {
       { duration: cycle / 2, iterations: Infinity, easing: 'ease-in-out' });
     for (const { pos } of steps) {
       if (signal.aborted || document.hidden) return;
-      const from = boardSpot(board.lay, positions[player].pos);
-      const to = boardSpot(board.lay, pos);
-      if (to.x !== from.x) facing = Math.sign(to.x - from.x);
+      facing = Math.sign(across(pos) - across(positions[player].pos)) || facing;
       legs.style.scale = String(facing) + ' 1';
       body.style.rotate = (facing * 7) + 'deg';
       const start = pawn.style.transform;
