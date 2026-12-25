@@ -4,6 +4,15 @@ Everyone opens the same page and enters a name. The lobby shows who is online an
 
 The game assumes a trusted group. There are no accounts. A browser remembers its seat, and another device can take over an offline seat and see its formula. Any seated player can end the shared game after confirming.
 
+## Install as an app
+
+The game can be added to a home screen or desktop from the Pages URL.
+
+- iPad or iPhone: in Safari, choose **Share → Add to Home Screen**.
+- Android or desktop Chrome: choose **Install app** from the browser menu.
+
+Every load checks for the latest version. An app left open keeps its version until it is closed and reopened. Playing needs a connection.
+
 ## Local development
 
 Use Node.js 24 and pnpm 11. The exact pnpm version is pinned in `package.json`. From the repository root, run these commands.

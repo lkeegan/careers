@@ -425,3 +425,6 @@ const link = connect({
     if (!ok) $('join').disabled = $('lobby-start').disabled = true;
   },
 });
+
+// Lets the game be installed and always load its latest version. It plays fine without.
+navigator.serviceWorker?.register('sw.js').catch(console.warn);

@@ -13,3 +13,4 @@ dist/
 *.[hH][eE][iI][cC]
 *.[aA][vV][iI][fF]
 *.[sS][vV][gG]
+!/public/icons/*

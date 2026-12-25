@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <path fill="#206441" d="M0 0H512V104H0Z"/>
+  <path fill="#f1e1c5" d="M0 104H512V408H0Z"/>
+  <path fill="#a83213" d="M0 408H512V512H0Z"/>
+  <path fill="#211e1c" d="M372 0H512V130L446 512H244Z"/>
+  <path fill="#f9ce19" d="M396 0H498L480 104H364ZM357 126H476L430 386H275ZM268 408H426L408 512H236Z"/>
+  <!-- The C from the title, kept inside the circle that round icons are cut to. -->
+  <path fill="#b6330e" stroke="#f1e1c5" stroke-width="5" paint-order="stroke" transform="translate(110 134) rotate(6 90 120) scale(3.75)" d="M50 5L44 22C13 6 8 68 44 53L51 68C-14 100-16-20 50 5Z"/>
+  <path fill="#ca3b1e" d="M386 330C296 238 372 196 396 240C438 200 490 252 386 330" transform="translate(-14 -18)"/>
+  <path fill="#ed8762" d="M386 330L396 240C438 200 490 252 386 330" transform="translate(-14 -18)"/>
+</svg>
