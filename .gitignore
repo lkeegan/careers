@@ -1,0 +1,18 @@
+node_modules/
+.wrangler/
+dist/
+
+# Local source material
+/docs/
+/reference_information/
+*.[jJ][pP][gG]
+*.[jJ][pP][eE][gG]
+*.[pP][nN][gG]
+*.[wW][eE][bB][pP]
+*.[gG][iI][fF]
+*.[hH][eE][iI][cC]
+*.[aA][vV][iI][fF]
+*.[sS][vV][gG]
+
+# This project uses npm and package-lock.json.
+/pnpm-lock.yaml

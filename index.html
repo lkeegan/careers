@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Careers</title>
+  <meta name="worker" content="">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="src/ui/style.css">
+  <script type="module" src="src/ui/app.js"></script>
+</head>
+<body>
+  <main id="lobby" class="page">
+    <header><h1>Careers</h1><p>One table · 2–6 players</p></header>
+    <h2 id="identity">Who are you?</h2>
+    <form id="join-form" class="row">
+      <input id="name" type="text" maxlength="20" placeholder="Your name" aria-label="Your name" autocomplete="nickname" required>
+      <button id="join" type="submit" class="primary" disabled>Join table</button>
+    </form>
+    <ul id="seats" aria-live="polite"></ul>
+    <p id="connection" role="status">Connecting…</p>
+    <div id="controls" hidden>
+      <label><input id="pairs" type="checkbox"> Partnership Careers</label>
+      <form id="seat-form"></form>
+      <div class="row">
+        <button id="lobby-start" type="button" class="primary" disabled>Start game</button>
+        <button id="lobby-leave" type="button" class="quiet">Leave table</button>
+      </div>
+    </div>
+    <p id="lobby-note"></p>
+    <p id="lobby-error" class="error" role="alert"></p>
+  </main>
+
+  <main id="game" hidden>
+    <div id="table">
+      <div id="board"></div>
+      <div id="brand"><strong>CAREERS</strong><span>£ <b>★</b> <em>♥</em></span><div><small id="exp"></small><small id="opp"></small></div></div>
+    </div>
+    <aside>
+      <section id="choices">
+        <div id="centre"><h2 id="turn" aria-live="polite"></h2><div id="dice"></div><p id="last-move"></p><h3 id="space-name"></h3><p id="space-text"></p></div>
+        <p id="status" role="status"></p>
+        <p id="prompt"></p>
+        <div id="actions"></div>
+        <div id="offers"></div>
+        <p id="message" class="error" role="alert"></p>
+        <div class="row">
+          <button id="deal" type="button" class="quiet">Make a deal</button>
+          <button id="quit" type="button" class="quiet">Bankruptcy</button>
+          <button id="new" type="button" class="quiet">End game</button>
+        </div>
+      </section>
+      <details>
+        <summary>How to play</summary>
+        <p>Reach all three targets in your secret formula. Each £1,000 of cash counts as one money point. Salary only counts once collected.</p>
+        <p>Roll two dice clockwise outside. On a white entrance, you can enter next turn and roll one die inside. Tap a square to see its instructions.</p>
+        <p>Yellow Opportunity cards (O) take you to an entrance. Use one immediately or spend a later turn travelling. You must then enter. Pink Experience cards (E) replace a roll once per turn, starting the turn after you draw them.</p>
+        <p>Finish a career to draw one Experience card per completion, up to three. After three completions of the same career you can retire to Bermuda. University gives a degree and a £2,000 salary increase instead.</p>
+        <p>Land on someone to bump them to the Park Bench or negotiate a deal. You can trade cash and cards during either person’s turn.</p>
+      </details>
+      <div id="players"></div>
+      <details><summary>What happened</summary><ul id="log"></ul></details>
+    </aside>
+  </main>
+  <dialog id="dialog"></dialog>
+</body>
+</html>

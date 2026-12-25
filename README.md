@@ -1,0 +1,40 @@
+# Careers
+
+Everyone opens the same page and enters a name. The lobby shows who is online and who has chosen a secret formula. Any seated player can start once all players are online and ready. The table holds two to six players. For partnerships, switch modes before locking in formulas and join in pairs.
+
+The game assumes a trusted group. There are no accounts. A browser remembers its seat, and another device can take over an offline seat and see its formula. Any seated player can end the shared game after confirming.
+
+## Local development
+
+Use Node.js 24 and npm. From the repository root, run these commands.
+
+```sh
+npm ci
+npm start
+```
+
+Open the URL Wrangler prints, usually `http://localhost:8787`. Wrangler serves the browser files and runs the Worker and Durable Object locally. No Cloudflare account is needed for local play.
+
+- To test multiple players on one computer, open separate browser profiles. Tabs in the same profile share a seat.
+- To play on a trusted local network, run `npm run lan` and open the computer’s LAN address on the other devices.
+- Run `npm test` for the engine, lobby and randomized game tests. Run `npm run build` to generate the static frontend in `dist/`. The frontend needs a running Worker for multiplayer.
+
+## Deployment
+
+The frontend runs on GitHub Pages. A Cloudflare Worker handles WebSocket connections at `/api/socket` and routes them to one Durable Object. The table persists across reconnects and expires after 30 days without a move.
+
+### Cloudflare Worker
+
+1. Run `npm ci` and authenticate with `npx wrangler login`.
+2. Run `npm run deploy` from the repository root. Wrangler uses `wrangler.jsonc` to deploy `careers-worker` and create its Durable Object binding and storage.
+3. Copy the deployed HTTPS Worker URL for the Pages build. For automatic Worker deployments, connect the repository to Cloudflare Workers Builds using branch `main`, the repository root and deploy command `npm run deploy`.
+
+The Worker accepts WebSocket connections from its own origin, `https://keegan.ch`, `https://www.keegan.ch` and `https://lkeegan.github.io`. For a different Pages host, add its origin to `src/server/worker.js` and redeploy the Worker.
+
+### GitHub Pages
+
+1. In the repository’s **Settings → Pages**, select **GitHub Actions** as the source.
+2. If the Worker URL differs from `https://careers-worker.liam-9fd.workers.dev`, set the repository variable `WORKER_URL` under **Settings → Secrets and variables → Actions → Variables**. Use the HTTPS origin without the socket path.
+3. Push to `main` or manually run **Deploy to GitHub Pages** from the Actions tab. The [workflow](.github/workflows/deploy.yml) tests the game, builds the frontend and publishes only `dist/`. Pull requests run the checks without publishing.
+
+After deployment, open the Pages URL in two browser profiles. Join with different names, lock in both formulas and check that either player can start the same game.
