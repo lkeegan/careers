@@ -1,6 +1,6 @@
 # Careers
 
-Everyone opens the same page and enters a name. The lobby shows who is online and who has chosen a secret formula. Any seated player can start once all players are online and ready. The table holds two to six players. For partnerships, switch modes before locking in formulas and join in pairs.
+Everyone opens the same page and enters a name. The lobby shows who is online and who has chosen a secret formula. Any seated player can start once all players are online and ready. The table holds two to six players. Each player chooses an individual 60-point formula.
 
 The game assumes a trusted group. There are no accounts. A browser remembers its seat, and another device can take over an offline seat and see its formula. Any seated player can end the shared game after confirming.
 

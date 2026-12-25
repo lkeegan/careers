@@ -2,7 +2,7 @@
 // All randomness comes from state.rng, so a seed and action list replay exactly.
 // Board, paths and cards live in `content` (see src/content/).
 
-const GOAL_POINTS = 60;
+export const GOAL_POINTS = 60;
 const START_CASH = 1000;
 const START_SALARY = 1000;
 
@@ -28,20 +28,18 @@ function shuffle(s, cards) {
 
 // ---------- setup ----------
 
-export function isGoal(goal, points = GOAL_POINTS) {
+export function isGoal(goal) {
   const parts = [goal?.coin, goal?.renown, goal?.joy];
-  return parts.every((n) => Number.isInteger(n) && n >= 0) && parts.reduce((a, b) => a + b) === points;
+  return parts.every((n) => Number.isInteger(n) && n >= 0) && parts.reduce((a, b) => a + b) === GOAL_POINTS;
 }
 
-export function createGame(content, { players, seed = 1, partnership = false }) {
+export function createGame(content, { players, seed = 1 }) {
   if (players.length < 2 || players.length > 6) throw new Error('2 to 6 players');
-  if (partnership && ![4, 6].includes(players.length)) throw new Error('Choose two or three pairs');
-  const points = partnership ? 120 : GOAL_POINTS;
-  if (!players.every((p, i) => (partnership && i % 2) || isGoal(p.goal, points))) {
-    throw new Error(`Goal must be whole numbers adding up to ${points}`);
+  if (!players.every((p) => isGoal(p.goal))) {
+    throw new Error(`Goal must be whole numbers adding up to ${GOAL_POINTS}`);
   }
   const s = {
-    partnership, rng: seed | 0, turnNo: 1, active: 0, queue: [], pending: null, again: false,
+    rng: seed | 0, turnNo: 1, active: 0, queue: [], pending: null, again: false,
     offers: [], nextOffer: 1, winner: null, log: [], decks: {}, players: [],
   };
   for (const deck of ['invite', 'knowhow']) {
@@ -50,10 +48,7 @@ export function createGame(content, { players, seed = 1, partnership = false }) 
     cards.forEach((card, i) => { card.id = `${deck}-${i}`; });
     s.decks[deck] = shuffle(s, cards);
   }
-  s.players = players.map(({ name }, i) => ({
-    name, goal: { ...players[partnership ? i - i % 2 : i].goal }, ...fresh(content),
-    cash: partnership ? START_CASH * 2 : START_CASH,
-  }));
+  s.players = players.map(({ name, goal }) => ({ name, goal: { ...goal }, ...fresh(content) }));
 
   let contenders = s.players.map((_, i) => i);
   while (contenders.length > 1) {
@@ -68,20 +63,6 @@ const fresh = (c) => ({
   cash: START_CASH, salary: START_SALARY, renown: 0, joy: 0, cards: [], experience: {},
   degree: null, pos: { ring: cornerAt(c, 'payday') }, arrival: null, doubleJoy: false, skip: 0,
 });
-
-// Adjacent seats form pairs. Bind their common purse and hand while processing
-// an action, then return ordinary JSON snapshots for storage and the browser.
-function shareAssets(players) {
-  for (let i = 0; i < players.length; i += 2) {
-    const first = players[i];
-    for (const key of ['cash', 'cards']) {
-      Object.defineProperty(players[i + 1], key, {
-        enumerable: true, configurable: true,
-        get: () => first[key], set: (value) => { first[key] = value; },
-      });
-    }
-  }
-}
 
 // ---------- lookups ----------
 
@@ -213,7 +194,9 @@ const key = (o) => JSON.stringify(Object.entries(o).sort(([a], [b]) => (a < b ? 
 export function apply(c, state, action) {
   if (state.winner !== null) throw new Error('The game is over');
   const s = clone(state);
-  if (s.partnership) shareAssets(s.players);
+  // Only the latest action is animated. Never infer a route from its endpoint:
+  // a landing can trigger another roll or send a pawn directly to a corner.
+  s.playback = [];
   if (['offer', 'accept', 'decline'].includes(action.type)) {
     deal(c, s, action);
   } else if (action.type === 'bankrupt' && action.player !== undefined) {
@@ -227,7 +210,7 @@ export function apply(c, state, action) {
     else takeTurn(c, s, action);
   }
   checkWin(s, state.active);
-  return s.partnership ? clone(s) : s;
+  return s;
 }
 
 function takeTurn(c, s, action) {
@@ -342,6 +325,7 @@ function endTurn(s) {
 
 function rollDice(s, n) {
   const dice = Array.from({ length: n }, () => die(s));
+  s.playback.push({ dice });
   note(s, 'roll', { dice });
   return dice;
 }
@@ -352,25 +336,32 @@ function move(c, s, steps) {
   if (inPath(p)) {
     const { path } = p.pos;
     const def = c.paths[path];
-    const step = p.pos.step + steps;
-    if (step < def.spaces.length) {
-      p.pos = { path, step };
-    } else {
+    while (steps > 0 && p.pos.step + 1 < def.spaces.length) {
+      p.pos.step++;
+      recordStep(s);
+      steps--;
+    }
+    if (steps > 0) {
       p.pos = { ring: def.exit };
+      recordStep(s);
+      steps--;
       p.doubleJoy = false;
       complete(c, s, p, path);
-      advance(c, s, p, step - def.spaces.length);
     }
-  } else {
-    advance(c, s, p, steps);
   }
+  advance(c, s, p, steps);
   land(c, s);
+}
+
+function recordStep(s, player = s.active) {
+  s.playback.push({ player, pos: { ...s.players[player].pos } });
 }
 
 function advance(c, s, p, steps) {
   const payday = cornerAt(c, 'payday');
   for (let i = 1; i <= steps; i++) {
     p.pos.ring = (p.pos.ring + 1) % c.ring.length;
+    recordStep(s);
     if (p.pos.ring === payday) gain(s, p, 'cash', p.salary * (i === steps ? 2 : 1));
   }
 }
@@ -390,6 +381,8 @@ function land(c, s) {
   const p = s.players[s.active];
   const space = ringSpace(c, p);
   const landed = space ?? c.paths[p.pos.path].spaces[p.pos.step];
+  // Keep the actual landing even if the square immediately sends the pawn away.
+  s.landing = { id: (s.landing?.id ?? 0) + 1, player: s.active, pos: { ...p.pos } };
   note(s, 'land', { name: landed.name });
   const targets = s.players.flatMap((o, i) => (i !== s.active && samePos(o.pos, p.pos) ? [i] : []));
   if (targets.length) s.queue.unshift({ type: 'bump', targets });
@@ -402,6 +395,7 @@ function land(c, s) {
 function sendTo(c, s, index, corner) {
   const p = s.players[index];
   p.pos = { ring: cornerAt(c, corner) };
+  recordStep(s, index);
   p.arrival = null;
   p.doubleJoy = false;
   note(s, 'sent', { player: index, corner });
@@ -508,6 +502,7 @@ function bankrupt(c, s, index) {
   const p = s.players[index];
   for (const { id } of [...p.cards]) discard(s, p, id);
   Object.assign(p, fresh(c));
+  recordStep(s, index);
   s.offers = s.offers.filter((o) => o.from !== index && o.to !== index);
   note(s, 'bankrupt', { player: index });
   if (index === s.active) endTurn(s);
@@ -585,8 +580,7 @@ function checkWin(s, active) {
   for (let i = 0; i < s.players.length; i++) {
     const index = (active + i) % s.players.length;
     const p = s.players[index];
-    const partner = s.partnership && s.players[index ^ 1];
-    if (hasWon(partner ? { ...p, joy: p.joy + partner.joy, renown: p.renown + partner.renown } : p)) { s.winner = index; return; }
+    if (hasWon(p)) { s.winner = index; return; }
   }
 }
 
@@ -600,7 +594,7 @@ export function viewFor(state, player) {
   const { rng, decks, ...s } = clone(state);
   s.deckSizes = { invite: decks.invite.length, knowhow: decks.knowhow.length };
   if (s.winner === null) s.players.forEach((p, i) => {
-    if (i !== player && !(s.partnership && (i ^ 1) === player)) p.goal = null;
+    if (i !== player) p.goal = null;
   });
   return s;
 }

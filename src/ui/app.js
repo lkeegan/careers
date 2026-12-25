@@ -1,7 +1,9 @@
 import content from '../content/careers.js';
-import { apply, legalActions } from '../engine.js';
-import { COLOURS, drawBoard, placeTokens } from './board.js';
-import { DEGREES, describeAction, describeCard, describeLog, describeSpace, money } from './describe.js';
+import { apply, GOAL_POINTS, legalActions } from '../engine.js';
+import { COLOURS, drawBoard, placeTokens, squarePreview } from './board.js';
+import { DEGREES, describeAction, describeCard, describeLog, describeSpace, landingResults, money } from './describe.js';
+import { balanceFormula } from './formula.js';
+import { playMove, showDice } from './playback.js';
 import { connect } from './net.js';
 
 const $ = (id) => document.getElementById(id);
@@ -25,42 +27,80 @@ function openDialog(title, ...body) {
 }
 const closeButton = (text = 'Cancel') => button(text, () => $('dialog').close());
 
-/** The three targets must total 60 individually or 120 per pair. */
-function goalFields(onValid, points = 60) {
-  const inputs = ['coin', 'renown', 'joy'].map((name) =>
-    h('input', { type: 'number', min: 0, max: points, step: 1, value: points / 3, name, inputMode: 'numeric', required: true }));
-  const total = h('p', { className: 'total' });
-  const check = () => {
-    const values = inputs.map((x) => (x.value === '' ? NaN : Number(x.value)));
-    const sum = values.reduce((a, b) => a + b);
-    onValid(sum === points && values.every((n) => Number.isInteger(n) && n >= 0));
-    total.textContent = Number.isNaN(sum) ? 'Fill in all three.' : `${sum} of ${points} points`;
-  };
-  inputs.forEach((x) => { x.oninput = check; });
-  return { check, total, labels: ['Money (£1,000)', 'Fame ★', 'Happiness ♥'].map((label, j) => h('label', {}, label, inputs[j])),
-    read: () => { const [coin, renown, joy] = inputs.map((x) => Number(x.value)); return { coin, renown, joy }; } };
+function goalFields() {
+  const names = ['coin', 'renown', 'joy'];
+  const inputs = names.map((name) => h('input', {
+    type: 'range', min: 0, max: GOAL_POINTS, step: 1, value: GOAL_POINTS / 3, name,
+  }));
+  const scores = names.map(() => h('span', { className: 'score' }));
+  const labels = ['Money £', 'Fame ★', 'Happiness ♥'].map((title, i) =>
+    h('label', { className: names[i] }, h('span', { textContent: title }), scores[i], inputs[i]));
+  function update(changed) {
+    const values = balanceFormula(inputs.map((x) => x.valueAsNumber), changed);
+    inputs.forEach((input, i) => {
+      input.value = values[i];
+      scores[i].textContent = input.value;
+      input.setAttribute('aria-valuetext', i === 0 ? money(input.valueAsNumber * 1000) : input.value);
+    });
+  }
+  inputs.forEach((input, i) => { input.oninput = () => update(i); });
+  update(0);
+  return { labels, read: () => Object.fromEntries(inputs.map((x) => [x.name, x.valueAsNumber])) };
 }
 
 // ---------- shared table ----------
 
-function receive(next) {
+let animation;
+
+function stopAnimation() {
+  animation?.abort();
+  animation = null;
+  $('rolling').replaceChildren();
+  $('choices').inert = false;
+}
+
+async function receive(next) {
   const before = room;
   room = next;
   $('lobby-error').textContent = '';
   if (room.phase === 'lobby') {
+    stopAnimation();
     state = board = null;
     if (room.you !== null) $('name').value = '';
     $('dialog').close();
+    $('landing').close();
     show('lobby');
     // Keep in-progress edits when another player connects or changes readiness.
-    if (before?.phase !== 'lobby' || before.you !== room.you || before.partnership !== room.partnership ||
+    if (before?.phase !== 'lobby' || before.you !== room.you ||
         before.seats[before.you]?.ready !== room.seats[room.you]?.ready) buildSeatForm();
     renderLobby();
     return;
   }
+  // Presence updates can arrive during a roll. Keep the latest snapshot without
+  // restarting the animation, and skip stale moves on reconnect.
+  if (animation && before.moves === next.moves) return;
+  stopAnimation();
+  const changed = before?.moves !== next.moves;
+  if (changed) {
+    $('message').textContent = '';
+    if (before?.game?.pending) $('landing').close();
+  }
+  if (board && next.moves === before.moves + 1 && next.game.playback?.length &&
+      !document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const controller = new AbortController();
+    animation = controller;
+    $('choices').inert = true;
+    try {
+      await playMove(board, before.game, next.game.playback, controller.signal);
+    } catch (error) {
+      console.error(error);
+    }
+    if (controller.signal.aborted) return;
+    stopAnimation();
+  }
   state = room.game;
-  if (before?.moves !== room.moves) $('message').textContent = '';
   if (board) render(); else startBoard();
+  if (changed) showLanding(before, next);
 }
 
 function buildSeatForm() {
@@ -68,22 +108,15 @@ function buildSeatForm() {
   form.replaceChildren();
   form.onsubmit = null;
   if (room.you === null) return;
-  if (room.partnership && room.you % 2) {
-    form.append('Your partner enters your shared 120-point formula.');
+  if (room.seats[room.you].ready) {
+    form.append('Formula locked in. ', button('Change formula', () => link.send({ type: 'unlock' }), 'quiet'));
     return;
   }
-  const points = room.partnership ? 120 : 60;
-  const ok = h('button', { type: 'submit', textContent: 'Lock in formula' });
-  const fields = goalFields((valid) => { ok.disabled = !valid; }, points);
-  const edit = () => {
-    fields.check();
-    form.replaceChildren(h('h2', { textContent: room.partnership ? 'Shared formula' : 'Secret formula' }),
-      h('p', { textContent: `Split ${points} points. Each £1,000 in cash counts as one money point.` }),
-      ...fields.labels, fields.total, ok);
-    form.onsubmit = (e) => { e.preventDefault(); link.send({ type: 'formula', goal: fields.read() }); };
-  };
-  if (room.seats[room.you].ready) form.append('Formula locked in. ', button('Change formula', () => link.send({ type: 'unlock' }), 'quiet'));
-  else edit();
+  const fields = goalFields();
+  form.append(h('h2', { textContent: 'Secret formula' }),
+    h('p', { textContent: 'Split 60 points. Each money point is worth £1,000. Happiness adjusts automatically.' }),
+    ...fields.labels, h('button', { type: 'submit', textContent: 'Lock in formula' }));
+  form.onsubmit = (e) => { e.preventDefault(); link.send({ type: 'formula', goal: fields.read() }); };
 }
 
 function renderLobby() {
@@ -94,22 +127,20 @@ function renderLobby() {
   $('join').disabled = !connected;
   $('seats').replaceChildren(...room.seats.map((seat, i) => {
     const status = !seat.online ? 'Offline' : seat.ready ? 'Ready' : 'Choosing formula';
-    const label = [seat.name, seat === mine && 'you', room.partnership && `Pair ${1 + (i >> 1)}`].filter(Boolean).join(' · ');
+    const label = [seat.name, seat === mine && 'you'].filter(Boolean).join(' · ');
     const item = h('li', { className: seat.online ? 'present' : '' },
       h('span', { textContent: label }), h('small', { textContent: status }),
       mine && !seat.online && button('Remove', () => link.send({ type: 'release', seat: i }), 'quiet'));
     item.style.setProperty('--player', COLOURS[i]);
     return item;
   }));
-  $('pairs').checked = room.partnership;
-  $('pairs').disabled = room.seats.some((s, i) => s.ready && !(room.partnership && i % 2));
-  const enough = room.partnership ? [4, 6].includes(room.seats.length) : room.seats.length >= 2;
+  const enough = room.seats.length >= 2;
   const offline = room.seats.some((s) => !s.online);
   const ready = enough && !offline && room.seats.every((s) => s.ready);
   $('lobby-start').disabled = !connected || !mine || !ready;
   $('lobby-note').textContent = !mine ? 'Enter your name to join the table.'
     : offline ? 'Wait for offline players to reconnect or remove them.'
-    : !enough ? room.partnership ? 'Join in pairs. Four or six players are needed.' : 'Waiting for another player.'
+    : !enough ? 'Waiting for another player.'
     : ready ? 'Everyone is ready. Any player can start.' : 'Waiting for everyone to lock in their formula.';
 }
 
@@ -123,7 +154,6 @@ $('join-form').onsubmit = (e) => {
   if (link.send({ type: 'join', name })) $('join').disabled = true;
 };
 
-$('pairs').onchange = () => link.send({ type: 'mode', partnership: $('pairs').checked });
 $('lobby-start').onclick = () => link.send({ type: 'start' });
 $('lobby-leave').onclick = () => link.send({ type: 'leave' });
 
@@ -132,10 +162,27 @@ $('lobby-leave').onclick = () => link.send({ type: 'leave' });
 /** The seat this screen may act for right now, or null. */
 const actor = () => room.you;
 
+$('zoom').onclick = () => {
+  const viewport = $('board');
+  const zoom = viewport.classList.toggle('zoom');
+  $('zoom').textContent = zoom ? 'Fit board' : 'Zoom board';
+  if (zoom) {
+    const p = state.players[state.active].pos;
+    const spot = p.path ? board.lay.lanes[p.path].steps[p.step] : board.lay.ring[p.ring];
+    viewport.scrollLeft = spot.x / 2000 * viewport.scrollWidth - viewport.clientWidth / 2;
+    viewport.scrollTop = spot.y / 2000 * viewport.scrollHeight - viewport.clientHeight / 2;
+  }
+};
+
 function startBoard() {
+  $('board').classList.remove('zoom');
+  $('zoom').textContent = 'Zoom board';
   show('game');
   board = drawBoard(content, showSpace);
   $('board').replaceChildren(board.svg);
+  board.svg.addEventListener('mouseleave', () => {
+    if (state) showSpace(spaceOf(state.players[state.active]));
+  });
   render();
 }
 
@@ -172,6 +219,58 @@ function prompt(p) {
   return state.pending?.type === 'pay' ? `You owe ${money(state.pending.amount)}.` : PROMPTS[state.pending?.type] ?? '';
 }
 
+// The mover is often no longer the active player when the server replies.
+// Only that player's browser opens the square. OK is a local acknowledgement.
+function showLanding(before, next) {
+  const game = next.game;
+  const me = next.you;
+  if (me === null || $('dialog').open) return;
+  const old = before?.game;
+  const pending = game.active === me && game.winner === null && game.pending;
+  const landed = old && game.landing?.player === me && game.landing.id !== old.landing?.id;
+  const previousChoice = old?.active === me && old.pending?.type;
+  const resolved = previousChoice && !game.pending && ['bump', 'degree', 'gamble'].includes(previousChoice);
+  if (!landed && !resolved && (!pending || pending.type === 'stay')) return;
+
+  const player = game.players[me];
+  const pos = landed ? game.landing.pos : resolved ? old.players[me].pos : player.pos;
+  const space = spaceOf({ pos });
+  const dialog = $('landing');
+  const results = old ? landingResults(content, old.players[me], player) : [];
+  if (player.pos.ring !== pos.ring && !player.pos.path) results.push(`Moved to ${spaceOf(player).name}`);
+  if (player.arrival) results.push('You must enter on your next turn.');
+  if (game.winner === me) results.push('You win!');
+  if (resolved && !landed && !results.length && previousChoice === 'gamble') return;
+
+  const actions = pending ? legalActions(content, game) : [];
+  const choices = h('div', { className: 'landing-actions' });
+  for (const action of actions) {
+    const btn = button(describeAction(content, game, action), () => {
+      dialog.close();
+      if (action.type === 'bankrupt') $('quit').click();
+      else act(action);
+    }, choices.childElementCount === 0 && action.type !== 'bankrupt' ? 'primary' : '');
+    choices.append(btn);
+  }
+  if (pending) {
+    choices.append(button('Back to board', () => dialog.close(), 'quiet'));
+  } else {
+    choices.append(button('OK', () => dialog.close(), 'primary'));
+  }
+
+  const heading = pos.path ? content.paths[pos.path].name : 'You landed on';
+  dialog.replaceChildren(
+    h('p', { className: 'landing-caption', textContent: heading }),
+    h('h2', { id: 'landing-title', textContent: space.name }),
+    squarePreview(content, pos),
+    h('p', { textContent: describeSpace(content, space) }),
+    ...results.map((textContent) => h('div', { className: 'landing-result', textContent })),
+    ...(pending ? [h('p', { className: 'landing-prompt', textContent: prompt(player) })] : []),
+    choices);
+  dialog.showModal();
+  dialog.scrollTop = 0;
+}
+
 function render() {
   const p = state.players[state.active];
   const over = state.winner !== null;
@@ -184,12 +283,11 @@ function render() {
   const last = state.log.findLast((l) => l.event === 'land');
   $('last-move').textContent = last ? describeLog(content, state, last) : '';
   const roll = state.log.findLast((l) => l.event === 'roll');
-  $('dice').replaceChildren(...(roll?.dice ?? []).map((n) => h('span', { className: 'die', textContent: n })));
+  showDice($('dice'), roll?.dice ?? []);
   $('dice').title = roll ? describeLog(content, state, roll) : '';
 
   const who = over ? state.winner : state.active;
   $('turn').textContent = who === room.you ? (over ? 'You win!' : 'Your turn') : `${state.players[who].name}${over ? ' wins!' : "'s turn"}`;
-  if (over && state.partnership) $('turn').textContent = `${state.players[who].name} & ${state.players[who ^ 1].name} win!`;
   $('turn').style.color = COLOURS[who];
   $('prompt').textContent = prompt(p);
   const actions = mine ? legalActions(content, state) : [];
@@ -206,33 +304,28 @@ function render() {
 }
 
 function playerCard(p, i) {
-  const stat = (label, value, kind) => h('div', { className: `stat ${kind}` }, h('b', { textContent: value }), h('span', { textContent: label }));
+  const goal = room.you === i ? p.goal : null;
+  const stat = (label, value, kind, target) => h('div', { className: `stat ${kind}` },
+    h('b', { textContent: target == null ? value : `${value}/${target}` }),
+    h('span', { textContent: label }));
   const done = Object.entries(p.experience).map(([k, n]) => `${content.paths[k].name}${n > 1 ? ` ×${n}` : ''}`);
-  const partner = state.partnership && state.players[i ^ 1];
   const facts = [
     spaceOf(p).name,
-    partner && `With ${partner.name} · shared cash and cards · ${p.renown + partner.renown} ★ · ${p.joy + partner.joy} ♥`,
     p.degree && `${DEGREES[p.degree]} degree`, ...done, p.skip > 0 && 'misses next turn',
   ].filter(Boolean);
   const seat = room?.seats[i];
   const card = h('section', { className: `player${i === state.active ? ' active' : ''}` },
     h('h3', { textContent: `${p.name}${room?.you === i ? ' (you)' : ''}` }),
-    h('div', { className: 'stats' }, stat('Cash', money(p.cash), 'cash'), stat('Fame ★', p.renown, 'renown'),
-      stat('Happiness ♥', p.joy, 'joy'), stat('Salary', money(p.salary), 'salary')),
+    h('div', { className: goal ? 'stats with-targets' : 'stats' },
+      stat('Cash', money(p.cash), 'cash', goal && money(goal.coin * 1000)),
+      stat('Fame ★', p.renown, 'renown', goal?.renown),
+      stat('Happiness ♥', p.joy, 'joy', goal?.joy),
+      stat('Salary', money(p.salary), 'salary')),
     facts.length > 0 && h('p', { className: 'facts', textContent: facts.join(' · ') }),
     p.cards.length > 0 && h('ul', { className: 'cards' }, ...p.cards.map((k) => h('li', { className: k.deck, textContent: describeCard(content, k) }))),
-    p.goal && peek(p.goal), seat && seatNote(seat, i));
+    seat && seatNote(seat, i));
   card.style.setProperty('--player', COLOURS[i]);
   return card;
-}
-
-function peek(goal) {
-  const text = h('span');
-  const see = () => { text.textContent = `${goal.coin} money · ${goal.renown} fame · ${goal.joy} happiness`; };
-  const hide = () => { text.textContent = ''; };
-  return h('div', { className: 'peek' }, Object.assign(button('Hold to see formula', null, 'quiet'), {
-    onpointerdown: see, onpointerup: hide, onpointerleave: hide, onkeydown: (e) => { if (e.key === ' ') see(); }, onkeyup: hide, onblur: hide,
-    oncontextmenu: (e) => e.preventDefault() }), text);
 }
 
 function seatNote(seat, i) {
@@ -301,7 +394,7 @@ $('deal').onclick = () => {
 $('quit').onclick = () => {
   const me = actor();
   openDialog('Declare bankruptcy?',
-    h('p', { textContent: `${state.players[me].name} loses everything except their secret goal and starts again at Payday.${state.partnership ? " This also resets the pair’s shared cash and cards." : ""}` }),
+    h('p', { textContent: `${state.players[me].name} loses everything except their secret goal and starts again at Payday.` }),
     button('Go bankrupt', () => { $('dialog').close(); act({ type: 'bankrupt', player: me }); }, 'primary'), closeButton());
 };
 
@@ -316,8 +409,8 @@ const link = connect({
   onRoom: receive,
   onError(message) {
     $(room?.phase === 'game' ? 'message' : 'lobby-error').textContent = message;
-    if (room?.phase === 'game') render();
-    else if (room) renderLobby();
+    if (room?.phase === 'lobby') renderLobby();
+    else if (state && !animation) render();
   },
   onStatus(ok) {
     connected = ok;

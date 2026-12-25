@@ -367,26 +367,33 @@ test('Art Gallery shares one die across paintings and Stock Market rolls for eac
   }
 });
 
-test('partnership shares cash and cards, combines scores and keeps separate records', () => {
-  const formula = { coin: 2, renown: 58, joy: 60 };
-  const players = ['A', 'B', 'C', 'D'].map((name) => ({ name, goal: formula }));
-  let s = createGame(content, { partnership: true, players });
-  s.active = 1;
-  s.players[1].pos = { ring: 11 };
-  const id = take(s, s.players[0], (k) => k.steps === 1);
-  s.players[1].cards = structuredClone(s.players[0].cards);
-  s = act(s, { type: 'enter', steps: 1 });
-  assert.deepEqual(s.players[0].cards, s.players[1].cards);
-  assert.equal(s.players[0].cards.length, 1);
-  assert.notEqual(s.players[0].cards[0].id, id);
-  assert.equal(s.players[0].cash, 1500);
-  assert.equal(s.players[1].cash, 1500);
-  assert.equal(s.players[0].pos.ring, 0);
-  s.players[0].renown = 58;
-  s.players[1].joy = 60;
-  s = act(s, { type: 'offer', from: 2, to: 1, give: { cash: 500 } });
-  assert.equal(s.winner, null);
-  s = act(s, { type: 'accept', id: 1, player: 1 });
-  assert.ok([0, 1].includes(s.winner));
-  assert.deepEqual(s.players.map((p) => p.cash), [2000, 2000, 1500, 1500]);
+test('playback follows the dice across Payday one square at a time', () => {
+  const { s, dice } = rolled((g, p) => { p.pos = { ring: 30 }; }, (d) => sum(d) === 5);
+  assert.deepEqual(s.playback, [{ dice }, ...[31, 0, 1, 2, 3].map((ring) => ({ player: 0, pos: { ring } }))]);
+});
+
+test('playback records career entry before a bonus roll and skips Payday on Moon exit', () => {
+  const farm = game((g, p) => {
+    p.pos = { ring: 4 };
+    take(g, p, (k) => k.steps === 4);
+  });
+  const { playback } = act(farm, { type: 'enter', steps: 4 });
+  assert.deepEqual(playback.slice(0, 4), [0, 1, 2, 3].map((step) => ({ player: 0, pos: { path: 'farming', step } })));
+  assert.equal(playback[4].dice.length, 1);
+  const moon = game((g, p) => {
+    p.pos = { path: 'moon', step: 11 };
+    take(g, p, (k) => k.steps === 3);
+  });
+  const exit = act(moon, { type: 'knowhow', steps: 3 });
+  assert.deepEqual(exit.playback.map((f) => f.pos), [{ path: 'moon', step: 12 }, { ring: 1 }, { ring: 2 }]);
+});
+
+test('the landing preview keeps the original square after a trip to hospital', () => {
+  const s = game((s, p) => {
+    p.pos = { ring: ring('sea') };
+    take(s, p, (k) => k.steps === 1);
+  });
+  const next = act(s, { type: 'enter', steps: 1 });
+  assert.deepEqual(next.players[0].pos, { ring: ring('infirmary') });
+  assert.deepEqual(viewFor(next, 0).landing, { id: 1, player: 0, pos: { path: 'sea', step: 0 } });
 });

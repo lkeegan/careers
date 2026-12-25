@@ -20,7 +20,6 @@
     <ul id="seats" aria-live="polite"></ul>
     <p id="connection" role="status">Connecting…</p>
     <div id="controls" hidden>
-      <label><input id="pairs" type="checkbox"> Partnership Careers</label>
       <form id="seat-form"></form>
       <div class="row">
         <button id="lobby-start" type="button" class="primary" disabled>Start game</button>
@@ -34,7 +33,7 @@
   <main id="game" hidden>
     <div id="table">
       <div id="board"></div>
-      <div id="brand"><strong>CAREERS</strong><span>£ <b>★</b> <em>♥</em></span><div><small id="exp"></small><small id="opp"></small></div></div>
+      <div id="rolling" aria-hidden="true"></div>
     </div>
     <aside>
       <section id="choices">
@@ -45,6 +44,7 @@
         <div id="offers"></div>
         <p id="message" class="error" role="alert"></p>
         <div class="row">
+          <button id="zoom" type="button" class="quiet">Zoom board</button>
           <button id="deal" type="button" class="quiet">Make a deal</button>
           <button id="quit" type="button" class="quiet">Bankruptcy</button>
           <button id="new" type="button" class="quiet">End game</button>
@@ -62,6 +62,7 @@
       <details><summary>What happened</summary><ul id="log"></ul></details>
     </aside>
   </main>
+  <dialog id="landing" aria-labelledby="landing-title"></dialog>
   <dialog id="dialog"></dialog>
 </body>
 </html>

@@ -1,121 +1,303 @@
+import { drawings } from './illustrations.js';
 
-const NS = 'http://www.w3.org/2000/svg';
-export const VIEW = { w: 1080, h: 1080 };
 export const COLOURS = ['#ff8a5c', '#5cc8ff', '#b7e36a', '#e79bff', '#ffd84d', '#6fe0c0'];
-
+const ink = '#231f1b';
+const paper = '#fff2da';
+const red = '#c83325';
+const gold = '#e78a15';
+const blue = '#1e5982';
 const el = (tag, attrs = {}, ...kids) => {
-  const n = document.createElementNS(NS, tag);
+  const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
   for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
   n.append(...kids);
   return n;
 };
-
-// Each side has a central career and one that turns the corner.
-// Rotate the coordinates only, keeping the type upright on all four sides.
-function rotate(side, [x, y]) {
-  for (let i = 0; i < side; i++) [x, y] = [1080 - y, x];
-  return { x, y };
+const group = (x, y, angle = 0) => el('g', { transform: `translate(${x} ${y}) rotate(${angle})` });
+const box = (w, h, fill, r = 0) => el('rect', {
+  x: -w / 2, y: -h / 2, width: w, height: h, fill, rx: r, stroke: ink, 'stroke-width': 2.5,
+});
+function print(g, str, y, size, width, fill = ink, weight = 600) {
+  const estimated = str.length * size * 0.69;
+  const attrs = estimated > width ? { textLength: width, lengthAdjust: 'spacingAndGlyphs' } : {};
+  g.append(el('text', { y: y + size * .34, 'font-size': size, 'font-weight': weight, fill, ...attrs }, str));
+}
+function picture(g, id, y, scale = 1) {
+  g.append(el('path', { d: drawings[id], transform: `translate(0 ${y}) scale(${scale}) translate(-50 -35)`,
+    fill: '#fff4dc', stroke: ink, 'stroke-width': 1.9, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
 }
 
+// Career cells are indexed from the lower left of the 20 × 20 printing grid.
+// The outer track starts at the lower right and runs clockwise.
 const routes = {
-  farming: [[540,165],[470,165],[400,165],[400,235],[400,305],[470,305],[540,305],[610,305],[650,235]],
-  university: [[900,165],[830,165],[760,165],[760,235],[760,305],[830,305],[900,235]],
-  business: [[420,165],[420,235],[365,280],[420,325],[485,325],[550,325],[615,325],[670,280],[615,235],[615,165],[550,165]],
-  sea: [[760,165],[760,230],[760,295],[830,295],[830,230],[830,165],[900,165],[900,230],[900,295]],
-  moon: [[760,155],[760,214],[760,273],[760,332],[815,332],[870,332],[925,332],[925,273],[870,273],[815,273],[815,214],[815,155],[875,155]],
+  farming: [[10,3],[10,4],[10,5],[10,6],[9,6],[8,6],[8,5],[8,4],[8,3]],
+  university: [[4,3],[4,4],[5,4],[5,5],[5,6],[4,6],[3,6]],
+  business: [[3,8],[4,8],[5,8],[6,8],[6,9],[6,10],[6,11],[5,11],[4,11],[4,10],[3,10]],
+  sea: [[3,13],[4,13],[5,13],[6,13],[6,14],[6,15],[5,15],[4,15],[4,16]],
+  politics: [[8,16],[8,15],[8,14],[8,13],[9,13],[10,13],[11,13],[11,14],[11,15],[10,15],[10,16]],
+  hollywood: [[13,16],[13,15],[13,14],[13,13],[14,13],[15,13],[15,14],[15,15],[16,15]],
+  uranium: [[16,11],[15,11],[14,11],[13,11],[13,10],[13,9],[13,8],[14,8],[15,8],[15,9],[16,9]],
+  moon: [[16,6],[15,6],[14,6],[13,6],[12,6],[11,6],[11,5],[11,4],[12,4],[13,4],[14,4],[15,4],[15,3]],
 };
-routes.politics = routes.uranium = routes.business;
-routes.hollywood = routes.sea;
-
+const labels = {
+  farming: [9.5, 4.95, 'Farming'], university: [3.55, 4.25, 'University'],
+  business: [4.6, 9.5, 'Big Business'], sea: [4.6, 14.5, 'Going to Sea'],
+  politics: [9.65, 14.85, 'Politics'], hollywood: [14.5, 15.5, 'Hollywood'],
+  uranium: [15.35, 10.5, 'Uranium'], moon: [14.4, 5.5, 'Moon Expedition'],
+};
+const point = (x, y) => ({ x: x * 100, y: 2000 - y * 100 });
 export function layout(c) {
-  const ring = c.ring.map((_, i) => rotate(Math.floor(i / 8), [60 + 120 * (i % 8), 60]));
+  const ring = c.ring.map((_, i) => {
+    const j = i % 8;
+    let x = j ? 2 + 2 * j : 1.5, y = 1.5;
+    for (let k = 0; k < Math.floor(i / 8); k++) [x, y] = [20 - y, x];
+    return point(20 - x, y);
+  });
   const lanes = {};
   for (const [id, path] of Object.entries(c.paths)) {
-    const start = c.ring.findIndex((x) => x.entrance === id);
-    const side = Math.floor(start / 8);
-    const steps = routes[id].map((point) => rotate(side, point));
-    const points = [ring[start], ...steps, ring[path.exit]];
-    lanes[id] = { steps, points };
+    const start = c.ring.findIndex((s) => s.entrance === id);
+    const steps = routes[id].map(([x, y]) => point(x + .5, y + .5));
+    lanes[id] = { steps, start, exit: path.exit };
   }
   return { ring, lanes };
 }
 
-function mark(e) {
-  const symbol = { joy: '♥', renown: '★', cash: '£', salary: '↑£' }[e.what];
-  const value = e.amount >= 1000 ? e.amount / 1000 + 'k' : e.amount;
-  switch (e.op) {
-    case 'gain': return symbol + value;
-    case 'gainPerPip': return symbol + '?';
-    case 'lose': return (e.fraction === 1 ? '−all ' : '−½') + symbol.replace('↑', '');
-    case 'draw': return (e.deck === 'invite' ? 'O' : 'E') + '×' + e.count;
-    case 'again': return 'Again';
-    case 'missTurn': return 'Skip';
-    case 'send': return e.corner === 'lost' ? 'Bench' : 'Hosp.';
-    case 'payOr': return '£2k?';
+const captions = {
+  0: ['Collect salary as you pass', 'DOUBLE if you land here', '←  START HERE  ←'],
+  2: ['Pay tax on salary', 'Up to £3,000 · 10%', '£3,001–9,999 · 50%', '£10,000 or over · 90%', 'Pay in CASH'],
+  6: ['Spend up to one', 'year’s salary.', '1 ♥ per £1,000', 'Lose 1 ♥ for', 'just looking.'],
+  8: ['Roll 5 or LESS', 'or pay the doctor', 'half your salary.'],
+  10: ['Pay ¼ of your', 'cash on hand', 'for groceries.'],
+  13: ['Buy up to 2 pictures', 'at £3,000 each.', 'Roll one die for', '★ per picture.'],
+  16: ['Roll 7, 11 or doubles', 'or spend half your', 'cash on a new suit.'],
+  18: ['Pay ½ your salary', 'for this year’s', 'house payment.', 'Pay in CASH.'],
+  21: ['Roll one die.', 'Pay 10% of your', 'cash for each', 'point thrown.'],
+  24: ['Score 4 ♥ on arrival.', 'Stay for 2 ♥ on a', 'roll of 7 or less.'],
+  26: ['Buy at £3,000', 'per block. Roll', 'once per block.', 'Collect £1,000', 'per pip.'],
+  29: ['Buy a yacht', '£2,000 · 4 ♥', '£8,000 · 8 ♥', '£16,000 · 12 ♥'],
+  31: ['Buy a statue', '£4,000 · 4 ★', '£8,000 · 10 ★', '£12,000 · 16 ★'],
+};
+function outside(g, c, s, i, preview = false) {
+  const opportunity = !s.corner && !s.entrance && !captions[i];
+  g.append(box(s.corner ? 300 : 200, 300, s.corner ? '#b4c6d0' : opportunity ? '#f6c77c' : s.entrance ? paper : '#efa48c'));
+  if (opportunity) {
+    print(g, 'OPPORTUNITY', -20, 34, 177, ink, 900);
+    print(g, 'KNOCKS', 22, 34, 120, ink, 900);
+  } else if (s.entrance) {
+    const path = c.paths[s.entrance];
+    print(g, 'MAY ' + s.name.toUpperCase(), -86, 26, 180, ink, 900);
+    const degree = path.degrees === 'any' ? 'Any degree' : path.degrees && path.degrees[0] + ' degree';
+    const lines = s.entrance === 'university'
+      ? ['Pay £500 tuition.', 'Earn a degree', 'and £2,000 raise.', 'Graduates must', 'throw again.']
+      : ['Must have', ...(degree ? [degree.toUpperCase() + ' or'] : []), 'prior experience', 'or pay', '£' + path.fee.toLocaleString('en-GB')];
+    lines.forEach((line, j) => print(g, line, -29 + 28 * j, 21, 173));
+  } else if (!i) {
+    print(g, 'PAYDAY', -40, 62, 244, ink, 950);
+    captions[i].forEach((line, j) => print(g, line, [-97, 23, 92][j], j === 2 ? 29 : 22, 256));
+  } else {
+    const panel = group(0, 0, s.corner && !preview ? -45 : 0);
+    g.append(panel);
+    const w = s.corner ? 196 : i === 10 ? 132 : 178;
+    print(panel, s.name.toUpperCase(), -100, 27, w, ink, 900);
+    picture(panel, i, -42, 1.12);
+    captions[i].forEach((line, j) => print(panel, line, 19 + j * 25, 21, w));
   }
 }
 
-const titles = {
-  farming: 'Farming', university: 'University', business: 'Big Business', sea: 'Sea',
-  politics: 'Politics', hollywood: 'Hollywood', uranium: 'Uranium', moon: 'Moon',
-};
+function reward(e) {
+  const n = e.amount;
+  const symbols = { joy: ['♥', red], renown: ['★', gold], cash: ['£', blue], salary: ['Salary', blue] };
+  const [unit, colour] = symbols[e.what] ?? [];
+  switch (e.op) {
+    case 'gain': return [n >= 1000 ? (e.what === 'salary' ? '↑ ' : '') + '£' + n.toLocaleString('en-GB') : n + ' ' + unit, colour];
+    case 'gainPerPip': return [e.what === 'salary' ? '↑ £1k × die' : '£1k × die', blue];
+    case 'lose': return ['−' + (e.fraction === 1 ? 'all ' : '½ ') + unit, ink];
+    case 'draw': return [e.count + (e.deck === 'invite' ? ' Opp.' : ' Exp.'), ink];
+    case 'again': return ['Roll again', ink];
+    case 'missTurn': return ['Miss turn', ink];
+    case 'send': return [e.corner === 'lost' ? 'Park Bench' : 'Hospital', ink];
+    case 'payOr': return ['£2k / Bench', ink];
+  }
+}
+
+// Round just the outside corner of each bend, leaving adjoining edges flush.
+function tile(steps, i) {
+  const p = steps[i], a = steps[i - 1], b = steps[i + 1];
+  if (!a || !b || a.x === b.x || a.y === b.y) return box(100, 100, paper);
+  const x = Math.sign(2 * p.x - a.x - b.x), y = Math.sign(2 * p.y - a.y - b.y);
+  return el('path', { d: 'M-50 -50H50V6Q50 50 6 50H-50Z', transform: `scale(${x} ${y})`,
+    fill: paper, stroke: ink, 'stroke-width': 2.5 });
+}
+function inside(g, space, steps, i, angle) {
+  const face = group(0, 0, angle);
+  g.append(tile(steps, i), face);
+  const lines = [];
+  for (const word of space.name.split(' ')) {
+    if (lines.length && lines.at(-1).length + word.length < 10) lines[lines.length - 1] += ' ' + word;
+    else lines.push(word);
+  }
+  const height = 86 - space.effects.length * 23;
+  const size = Math.min(18, height / lines.length);
+  lines.forEach((line, j) => print(face, line, -43 + height / 2 + (j - (lines.length - 1) / 2) * size, size, 84));
+  space.effects.forEach((e, j) => {
+    const [label, colour] = reward(e);
+    print(face, label, -31 + height + j * 23, 22, 79, colour, 850);
+  });
+}
+
+function centre(svg) {
+  const g = group(1000, 1000);
+  svg.append(g);
+  for (const [offset, fill, id, name] of [[-90, '#f5c66d', 'opp', 'OPPORTUNITY'], [90, '#ed9b83', 'exp', 'EXPERIENCE']]) {
+    const deck = group(0, offset);
+    deck.append(box(280, 180, fill));
+    const count = el('text', { id, y: offset < 0 ? -105 : 122, 'font-size': 18, 'font-weight': 800 });
+    count.textContent = name;
+    deck.append(count);
+    g.append(deck);
+  }
+  g.append(el('path', { fill: red, d: 'M-105 -52C-214 -94 -185 -196 -118 -168C-72 -240 25 -142 -105 -52Z' }),
+    el('path', { fill: gold, d: 'M92 -225L112 -157 186 -157 127 -116 149 -48 92 -90 32 -48 56 -116 -4 -157 69 -157Z' }));
+  print(g, 'CAREERS', 0, 94, 352, ink, 1000);
+  const pound = group(-118, 127, 27);
+  print(pound, '£', 0, 166, 115, '#efce81', 900);
+  pound.lastChild.setAttribute('stroke', ink);
+  pound.lastChild.setAttribute('stroke-width', 3);
+  g.append(pound);
+  print(g, 'MONEY', 75, 19, 140);
+  print(g, 'FAME', 103, 19, 140);
+  print(g, 'HAPPINESS', 131, 19, 140);
+}
+
+function arrows(svg, ring, lane, id) {
+  const first = lane.steps[0], last = lane.steps.at(-1);
+  const entry = group(first.x, first.y, 90 * Math.floor(lane.start / 8));
+  entry.append(el('path', { d: 'M0 42L-16 63H-7V76H7V63H16Z', fill: ink, stroke: paper, 'stroke-width': 3 }));
+  const target = ring[lane.exit];
+  const dx = target.x - last.x, dy = target.y - last.y;
+  // The graduation arrow sits diagonally above the printed Food Bills heading.
+  const arrow = id === 'university' ? group(305, 1295, 135)
+    : group(last.x + dx * .45, last.y + dy * .45, Math.atan2(dy, dx) * 180 / Math.PI);
+  if (id !== 'university') arrow.setAttribute('transform', arrow.getAttribute('transform') + ' scale(.5)');
+  arrow.append(el('path', { d: 'M-48 -22H29V-34L67 0 29 34V22H-48Z', fill: '#ebae8c', stroke: ink, 'stroke-width': 3 }));
+  const label = group(-4, 0, dx < 0 ? 180 : 0);
+  print(label, id === 'university' ? 'SALARY' : 'COLLECT', -8, 15, 74);
+  print(label, id === 'university' ? '+ £2,000' : 'EXPERIENCE', 9, 14, 76);
+  arrow.append(label);
+  svg.append(entry, arrow);
+}
+
+// Redraw the printed face upright, without the pawn, route arrows or board rotation.
+export function squarePreview(c, pos) {
+  const svg = el('svg', { 'aria-hidden': 'true' });
+  if (pos.path) {
+    svg.setAttribute('viewBox', '-52 -52 104 104');
+    inside(svg, c.paths[pos.path].spaces[pos.step], [], 0, 0);
+  } else {
+    const space = c.ring[pos.ring];
+    svg.setAttribute('viewBox', space.corner ? '-152 -152 304 304' : '-102 -152 204 304');
+    outside(svg, c, space, pos.ring, true);
+  }
+  return svg;
+}
 
 export function drawBoard(c, onPick) {
   const lay = layout(c);
-  const svg = el('svg', { viewBox: '0 0 1080 1080', 'aria-label': 'Careers board' });
-  svg.append(el('rect', { width: 1080, height: 1080, fill: '#f6efd8' }));
-  for (const { points } of Object.values(lay.lanes)) {
-    svg.append(el('polyline', { points: points.map(({ x, y }) => x + ',' + y).join(' '), class: 'lane' }));
-    const [a, b] = points.slice(-2);
-    const angle = Math.atan2(b.y - a.y, b.x - a.x);
-    const x = b.x - Math.cos(angle) * 75, y = b.y - Math.sin(angle) * 75;
-    svg.append(el('path', { d: 'M-10,-12 L10,0 -10,12Z', fill: '#294653',
-      transform: `translate(${x} ${y}) rotate(${angle * 180 / Math.PI})` }));
-  }
-  function add(space, p, outer) {
-    const kind = space.corner ? 'corner' : space.entrance ? 'entrance' :
-      outer ? (space.effects[0].op === 'draw' ? 'invite' : 'bill') : 'step';
-    const g = el('g', { class: 'space ' + kind, transform: `translate(${p.x} ${p.y})`,
-      tabindex: 0, role: 'button', 'aria-label': space.name });
-    const title = titles[space.entrance] ?? space.name;
-    const lines = outer ? title.replace('in the', 'in_the').split(' ').map((word) => word.replace('_', ' ')) : space.effects.map(mark);
-    const r = outer ? 59 : 26;
-    g.append(el('rect', { x: -r, y: -r, width: r * 2, height: r * 2, rx: outer ? 2 : 12 }));
-    lines.forEach((line, i) => {
-      const y = 6 + (i - (lines.length - 1) / 2) * (outer ? 24 : 18);
-      const fill = line.includes('♥') ? '#b02639' : line.includes('★') ? '#b95800' : '#173756';
-      g.append(el('text', { y, fill, 'font-size': outer ? Math.min(21, 185 / line.length) : line.length > 4 ? 14 : 17 }, line));
-    });
+  const svg = el('svg', { viewBox: '-14 -14 2028 2028', 'aria-label': 'Careers board' });
+  svg.append(el('rect', { x: -14, y: -14, width: 2028, height: 2028, fill: '#35261c' }),
+    el('rect', { width: 2000, height: 2000, fill: '#6995a1' }));
+  centre(svg);
+  function spaceGroup(space, spot, angle) {
+    const g = group(spot.x, spot.y, angle);
+    g.setAttribute('class', 'space');
+    g.setAttribute('tabindex', '0');
+    g.setAttribute('role', 'button');
+    g.setAttribute('aria-label', space.name);
     const pick = () => onPick(space);
     for (const event of ['mouseenter', 'focus', 'click']) g.addEventListener(event, pick);
     g.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } };
     svg.append(g);
+    return g;
   }
-  c.ring.forEach((space, i) => add(space, lay.ring[i], true));
+  c.ring.forEach((space, i) => outside(spaceGroup(space, lay.ring[i], 90 * Math.floor(i / 8)), c, space, i));
   for (const [id, lane] of Object.entries(lay.lanes)) {
-    c.paths[id].spaces.forEach((space, i) => add(space, lane.steps[i], false));
+    const angle = 90 * Math.floor(lane.start / 8);
+    const [x, y, title] = labels[id];
+    const spot = point(x, y);
+    const label = group(spot.x, spot.y, angle);
+    const wide = ['business','sea','moon','uranium'].includes(id);
+    const art = group(0, wide ? 62 : 40);
+    picture(art, id, 0, .84);
+    label.append(art);
+    const heading = group(0, wide ? -50 : -30);
+    print(heading, title[0], -13, 49, 58, ink, 950);
+    print(heading, title.slice(1).toUpperCase(), 22, 20, 86, ink, 800);
+    label.append(heading);
+    svg.append(label);
+    c.paths[id].spaces.forEach((space, i) => inside(spaceGroup(space, lane.steps[i], 0), space, lane.steps, i, angle));
   }
-  const tokens = el('g');
+  const details = el('g', { 'pointer-events': 'none' });
+  for (const [id, lane] of Object.entries(lay.lanes)) arrows(details, lay.ring, lane, id);
+  svg.append(details);
+  const tokens = el('g', { 'pointer-events': 'none' });
   svg.append(tokens);
   return { svg, tokens, lay };
 }
-export function placeTokens(board, players, active) {
-  const { tokens, lay } = board;
-  while (tokens.childElementCount < players.length) {
-    const i = tokens.childElementCount;
-    tokens.append(el('g', { class: 'token' },
-      el('path', { d: 'M-11,-14 L11,-14 L15,10 L-15,10Z', fill: COLOURS[i] }),
-      el('path', { d: 'M-6,-14 Q0,-26 6,-14', class: 'handle' }),
-      el('text', { y: 3 }, (players[i].name[0] ?? '?').toUpperCase())));
+
+// Joint origins are at the hip and knee. The shoe sits 44 units below the hip.
+function leg(colour) {
+  const thigh = el('g', { class: 'thigh' });
+  const shin = el('g', { class: 'shin' });
+  const segment = () => el('path', { d: 'M0 0V21', stroke: ink, 'stroke-width': 10, 'stroke-linecap': 'round' });
+  const knee = group(0, 21);
+  shin.append(segment(),
+    el('path', { d: 'M-6 15H5L9 19Q19 19 17 26H-7Z', fill: colour, stroke: ink, 'stroke-width': 3 }),
+    el('path', { d: 'M-6 24H16', stroke: paper, 'stroke-width': 3 }));
+  knee.append(shin);
+  thigh.append(segment(), knee);
+  return thigh;
+}
+
+function pawn(player, i) {
+  const token = el('g', { class: 'token', 'aria-label': player.name });
+  const gradient = el('linearGradient', { id: 'pawn-' + i });
+  for (const [offset, shade, mix = 'black'] of [[0, '55%'], [.27, '79%', 'white'], [.55, '95%'], [1, '42%']]) {
+    gradient.append(el('stop', { offset, 'stop-color': `color-mix(in srgb, ${COLOURS[i]} ${shade}, ${mix})` }));
   }
-  const where = players.map((p) => JSON.stringify(p.pos));
-  players.forEach((p, i) => {
-    const spot = p.pos.path ? lay.lanes[p.pos.path].steps[p.pos.step] : lay.ring[p.pos.ring];
-    const group = where.flatMap((w, j) => (w === where[i] ? [j] : []));
-    const k = group.indexOf(i);
-    const dx = (k - (group.length - 1) / 2) * 17;
+  const paint = `url(#pawn-${i})`;
+  const legs = el('g', { class: 'legs', visibility: 'hidden' });
+  for (const x of [-10, 10]) {
+    const hip = group(x, -44);
+    hip.append(leg(COLOURS[i]));
+    legs.append(hip);
+  }
+  const base = group(0, 38);
+  base.append(legs);
+  const body = el('g', { class: 'body' });
+  token.append(gradient, el('ellipse', { cx: 3, cy: 39, rx: 39, ry: 10, fill: '#20181255' }), base, body);
+  body.append(
+    el('path', { class: 'pawn-body', fill: paint, stroke: ink, 'stroke-width': 3,
+      d: 'M-37 34Q-37 28 -29 24Q-13 10 -13 -9C-29 -21 -21 -49 0 -49C21 -49 29 -21 13 -9Q13 10 29 24Q37 28 37 34C37 48 -37 48 -37 34Z' }),
+    el('path', { d: 'M-29 24Q0 34 29 24M-14 -9Q0 -4 14 -9', fill: 'none', stroke: '#231f1b88', 'stroke-width': 3 }),
+    el('ellipse', { cx: -8, cy: -39, rx: 6, ry: 4, fill: '#ffffffac' }));
+  print(body, player.name[0].toUpperCase(), 12, 23, 26, ink, 900);
+  return token;
+}
+
+export function boardSpot(lay, pos) {
+  return pos.path ? lay.lanes[pos.path].steps[pos.step] : lay.ring[pos.ring];
+}
+
+export function placeTokens({ tokens, lay }, players, active) {
+  const spots = players.map(({ pos }) => boardSpot(lay, pos));
+  spots.forEach((spot, i) => {
+    if (!tokens.children[i]) tokens.append(pawn(players[i], i));
+    const here = spots.flatMap((s, j) => s === spot ? [j] : []);
+    const k = here.indexOf(i);
+    const scale = here.length === 1 ? 1 : players[i].pos.path ? .41 : .8;
+    const x = spot.x + (k % 3 - (Math.min(here.length, 3) - 1) / 2) * 78 * scale;
+    const y = spot.y + (here.length > 3 ? (k < 3 ? -50 : 50) * scale : 0);
     const token = tokens.children[i];
-    token.style.transform = `translate(${spot.x + dx}px, ${spot.y + (p.pos.path ? -10 : 31)}px)`;
+    token.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
     token.classList.toggle('active', i === active);
   });
 }

@@ -120,23 +120,6 @@ test('a client can check an offer against its own view before sending it', () =>
   assert.throws(() => apply(content, view, offer(5000)), /Not enough cash/);
 });
 
-test('online partnerships require complete pairs and only reveal formulas within each pair', () => {
-  let room = newRoom();
-  const formula = { coin: 40, renown: 20, joy: 60 };
-  const online = new Set(['A', 'B', 'C', 'D']);
-  for (const [i, token] of [...online].entries()) {
-    room = handle(room, token, { type: 'join', name: token }, online);
-    if (!i) room = handle(room, token, { type: 'mode', partnership: true }, online);
-    if (!(i % 2)) room = handle(room, token, { type: 'formula', goal: formula }, online);
-    if (token === 'C') refuse(() => handle(room, 'A', { type: 'start' }, online), /pairs/);
-  }
-  const started = handle(room, 'D', { type: 'start' }, online);
-  const goals = (token) => roomView(started, token, all).game.players.map((p) => p.goal);
-  assert.deepEqual(goals('B'), [formula, formula, null, null]);
-  assert.deepEqual(goals('D'), [null, null, formula, formula]);
-  assert.deepEqual(goals('spectator'), [null, null, null, null]);
-});
-
 test('ending the table requires a seated player and a current game', () => {
   const r = started();
   const reset = { type: 'reset', moves: r.moves };
@@ -146,4 +129,13 @@ test('ending the table requires a seated player and a current game', () => {
   assert.equal(next.phase, 'lobby');
   assert.equal(next.game, null);
   assert.deepEqual(next.seats, []);
+});
+
+test('all players need their own 60-point formula', () => {
+  const room = lobby();
+  refuse(() => handle(room, 'tb', { type: 'mode', partnership: true }, all), /Unknown/);
+  refuse(() => handle(room, 'tb', { type: 'formula', goal: { coin: 40, renown: 40, joy: 40 } }, all), /60/);
+  const editing = handle(room, 'tb', { type: 'unlock' }, all);
+  assert.deepEqual(roomView(editing, 'ta', all).seats.map((s) => s.ready), [true, false]);
+  refuse(() => handle(editing, 'ta', { type: 'start' }, all), /goal/);
 });

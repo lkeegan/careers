@@ -11,7 +11,7 @@ const MAX_OFFERS = 12;
 export class RoomError extends Error {}
 const fail = (message) => { throw new RoomError(message); };
 
-export const newRoom = () => ({ phase: 'lobby', partnership: false, seats: [], game: null, moves: 0 });
+export const newRoom = () => ({ phase: 'lobby', seats: [], game: null, moves: 0 });
 
 const seatOf = (room, token) => room.seats.findIndex((s) => s.token === token);
 const randomInt = () => crypto.getRandomValues(new Int32Array(1))[0];
@@ -39,12 +39,6 @@ export function handle(room, token, msg, online) {
       }
       break;
     }
-    case 'mode':
-      inPhase('lobby');
-      seated();
-      if (next.seats.some((s) => s.goal)) fail('A formula is already locked in.');
-      next.partnership = msg.partnership === true;
-      break;
     case 'unlock':
       inPhase('lobby');
       next.seats[seated()].goal = null;
@@ -52,25 +46,22 @@ export function handle(room, token, msg, online) {
     case 'formula': {
       inPhase('lobby');
       const player = next.seats[seated()];
-      if (next.partnership && seat % 2) fail('Your partner enters the formula.');
-      const points = next.partnership ? 120 : 60;
-      if (!isGoal(msg.goal, points)) fail(`Your goal must add up to ${points}.`);
+      if (!isGoal(msg.goal)) fail('Your goal must add up to 60.');
       const { coin, renown, joy } = msg.goal;
       player.goal = { coin, renown, joy };
       break;
     }
     case 'leave':
       inPhase('lobby');
-      removeSeat(next, seated());
+      next.seats.splice(seated(), 1);
       break;
     case 'start':
       inPhase('lobby');
       seated();
       if (next.seats.some((s) => !online.has(s.token))) fail('Remove offline players before starting.');
       if (next.seats.length < 2) fail('You need at least two players.');
-      if (next.partnership && ![4, 6].includes(next.seats.length)) fail('You need two or three pairs.');
-      if (!next.seats.every((s, i) => ready(next, s, i))) fail('Everyone needs to choose a goal first.');
-      next.game = createGame(content, { partnership: next.partnership, players: next.seats.map(({ name, goal }) => ({ name, goal })), seed: randomInt() });
+      if (!next.seats.every((s) => isGoal(s.goal))) fail('Everyone needs to choose a goal first.');
+      next.game = createGame(content, { players: next.seats.map(({ name, goal }) => ({ name, goal })), seed: randomInt() });
       next.phase = 'game';
       next.moves += 1;
       break;
@@ -84,7 +75,7 @@ export function handle(room, token, msg, online) {
       if (!other?.token) fail('That seat is already free.');
       if (online.has(other.token)) fail(`${other.name} is still connected.`);
       inPhase('lobby');
-      removeSeat(next, msg.seat);
+      next.seats.splice(msg.seat, 1);
       break;
     }
     case 'claim':
@@ -99,7 +90,6 @@ export function handle(room, token, msg, online) {
       if (msg.moves !== next.moves) fail('The game has moved on.');
       next.seats = [];
       next.game = null;
-      next.partnership = false;
       next.phase = 'lobby';
       break;
     case 'again':
@@ -113,15 +103,6 @@ export function handle(room, token, msg, online) {
     default: fail('Unknown request.');
   }
   return next;
-}
-
-const ready = (room, seat, i) => !!seat.goal || !!(room.partnership && i % 2);
-
-function removeSeat(room, index) {
-  room.seats.splice(index, 1);
-  if (!room.seats.length) room.partnership = false;
-  // Re-pairing must never disclose a formula to a different partner.
-  if (room.partnership) for (const seat of room.seats.slice(index - index % 2)) seat.goal = null;
 }
 
 function play(room, seat, msg) {
@@ -153,8 +134,8 @@ function play(room, seat, msg) {
 export function roomView(room, token, online) {
   const you = seatOf(room, token);
   return {
-    type: 'room', partnership: room.partnership, phase: room.phase, moves: room.moves, you: you < 0 ? null : you,
-    seats: room.seats.map((s, i) => ({ name: s.name, ready: ready(room, s, i), online: online.has(s.token) })),
+    type: 'room', phase: room.phase, moves: room.moves, you: you < 0 ? null : you,
+    seats: room.seats.map((s) => ({ name: s.name, ready: isGoal(s.goal), online: online.has(s.token) })),
     game: room.game && viewFor(room.game, you),
   };
 }

@@ -1,0 +1,38 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import content from '../src/content/careers.js';
+import { layout } from '../src/ui/board.js';
+import { balanceFormula } from '../src/ui/formula.js';
+
+test('sliders preserve the chosen target and use Happiness for the remainder', () => {
+  assert.deepEqual(balanceFormula([27, 20, 20], 0), [27, 20, 13]);
+  assert.deepEqual(balanceFormula([20, 9, 20], 1), [20, 9, 31]);
+  assert.deepEqual(balanceFormula([20, 50, 20], 1), [10, 50, 0]);
+  let scores = [20, 20, 20];
+  for (const i of [0, 1, 2]) {
+    for (let n = 0; n <= 60; n++) {
+      scores[i] = n;
+      scores = balanceFormula(scores, i);
+      assert.equal(scores[i], n);
+      assert.equal(scores.reduce((a, b) => a + b), 60);
+      assert.ok(scores.every((value) => value >= 0));
+    }
+  }
+});
+
+test('printed paths use distinct neighbouring cells and meet their entrances and exits', () => {
+  const { lanes, ring } = layout(content);
+  const seen = new Set();
+  for (const [id, { steps, start, exit }] of Object.entries(lanes)) {
+    assert.equal(steps.length, content.paths[id].spaces.length);
+    for (const [i, p] of steps.entries()) {
+      const key = JSON.stringify(p);
+      assert.ok(!seen.has(key), id);
+      seen.add(key);
+      if (i) assert.equal(Math.abs(p.x - steps[i - 1].x) + Math.abs(p.y - steps[i - 1].y), 100);
+    }
+    for (const [p, q] of [[steps[0], ring[start]], [steps.at(-1), ring[exit]]]) {
+      assert.deepEqual([Math.abs(p.x - q.x), Math.abs(p.y - q.y)].sort((a, b) => a - b), [50, 200], id);
+    }
+  }
+});

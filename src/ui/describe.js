@@ -111,3 +111,23 @@ export function describeLog(c, s, l) {
     default: return null;
   }
 }
+
+// Compare snapshots so the result includes actual dice awards, doubled happiness,
+// entry fees, salary collected en route and losses capped at zero.
+export function landingResults(c, previous, player) {
+  const results = [];
+  for (const key of ['cash', 'salary', 'renown', 'joy']) {
+    const delta = player[key] - previous[key];
+    if (!delta) continue;
+    results.push(`${delta > 0 ? '+' : '−'}${amountOf(key, Math.abs(delta))} ${NAMES[key]}`);
+  }
+  for (const card of player.cards) {
+    if (!previous.cards.some((old) => old.id === card.id)) results.push(describeCard(c, card));
+  }
+  if (player.degree && player.degree !== previous.degree) results.push(`${DEGREES[player.degree]} degree`);
+  for (const [id, count] of Object.entries(player.experience)) {
+    if (count > (previous.experience[id] ?? 0)) results.push(`Completed ${c.paths[id].name} ×${count}`);
+  }
+  if (player.skip > previous.skip) results.push('Miss your next turn');
+  return results;
+}
