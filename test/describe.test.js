@@ -30,3 +30,23 @@ test('landing results show actual changes and only newly drawn cards', () => {
   const after = { ...before, renown: before.renown + 2, cards: [held, drawn] };
   assert.deepEqual(landingResults(content, before, after), ['+2 fame ★', describeCard(content, drawn)]);
 });
+
+test('Big Business landings exclude the entry fee and preserve the full reward', () => {
+  const goal = { coin: 20, renown: 20, joy: 20 };
+  for (const free of [false, true]) {
+    for (const useCard of [true, false]) {
+      // Seed 5 rolls a five, landing on the £2,000 production plan reward.
+      const s = createGame(content, { seed: 5, players: ['A', 'B'].map(name => ({ name, goal })) });
+      const player = s.players[s.active];
+      player.pos = { ring: content.ring.findIndex(x => x.entrance === 'business') };
+      if (free) player.degree = 'law';
+      const deck = s.decks.knowhow;
+      if (useCard) player.cards.push(deck.splice(deck.findIndex(k => k.steps === 4), 1)[0]);
+      const next = apply(content, s, useCard ? { type: 'enter', steps: 4 } : { type: 'enter' });
+      const after = next.players[s.active];
+      assert.equal(after.cash, player.cash - (free ? 0 : 500) + (useCard ? 0 : 2000));
+      assert.deepEqual(landingResults(content, player, after, next.landing.pos),
+        useCard ? ['Miss your next turn'] : ['+£2,000 cash']);
+    }
+  }
+});

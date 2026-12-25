@@ -1,5 +1,7 @@
 // Plain-language text for spaces, cards, actions and log entries.
 
+import { entryRoute } from '../engine.js';
+
 export const money = (n) => `£${n.toLocaleString('en-GB')}`;
 const NAMES = { cash: 'cash', salary: 'salary', renown: 'fame ★', joy: 'happiness ♥' };
 const CORNERS = { payday: 'Payday', infirmary: 'Hospital', lost: 'Park Bench', holiday: 'Bermuda Vacation' };
@@ -112,9 +114,13 @@ export function describeLog(c, s, l) {
   }
 }
 
-// Compare snapshots so the result includes actual dice awards, doubled happiness,
-// entry fees, salary collected en route and losses capped at zero.
-export function landingResults(c, previous, player) {
+// Entry and movement are one server action. Start from the confirmed balance
+// so the landing only reports subsequent gains and losses, even after a redirect.
+export function landingResults(c, previous, player, pos = player.pos) {
+  if (pos.path && c.ring[previous.pos.ring]?.entrance === pos.path) {
+    const { fee } = entryRoute(c, previous, pos.path);
+    previous = { ...previous, cash: previous.cash - fee };
+  }
   const results = [];
   for (const key of ['cash', 'salary', 'renown', 'joy']) {
     const delta = player[key] - previous[key];

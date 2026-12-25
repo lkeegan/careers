@@ -75,7 +75,7 @@ const isHealer = (c, p) => p.degree !== null && p.degree === c.academy.healer;
 const isRetired = (p) => Object.values(p.experience).some((n) => n >= 3);
 
 /** How a player may enter a path right now, or null if they can't. */
-function entryRoute(c, p, path, card = p.arrival) {
+export function entryRoute(c, p, path, card = p.arrival) {
   const def = c.paths[path];
   if (path === c.academy.path && p.degree) return null;
   if (card?.free) return { fee: 0 };

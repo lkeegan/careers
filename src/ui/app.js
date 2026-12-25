@@ -1,5 +1,5 @@
 import content from '../content/careers.js';
-import { apply, GOAL_POINTS, legalActions } from '../engine.js';
+import { apply, entryRoute, GOAL_POINTS, legalActions } from '../engine.js';
 import { COLOURS, drawBoard, placeTokens, squarePreview } from './board.js';
 import { DEGREES, describeAction, describeCard, describeLog, describeSpace, landingResults, money } from './describe.js';
 import { balanceFormula } from './formula.js';
@@ -173,7 +173,28 @@ function startBoard() {
 }
 
 function act(action) {
-  if (link.send({ type: 'act', action, moves: room.moves })) {
+  if (action.type === 'enter') {
+    const player = state.players[state.active];
+    const path = spaceOf(player).entrance;
+    const { fee } = entryRoute(content, player, path);
+    if (fee) {
+      const moves = room.moves;
+      const next = action.steps ? `use Move ${action.steps}` : 'roll one die';
+      openDialog(`Enter ${content.paths[path].name}?`,
+        h('p', { textContent: `Pay the ${money(fee)} entry fee, then ${next}.` }),
+        h('p', { className: 'landing-result', textContent: `Cash after entry: ${money(player.cash - fee)}` }),
+        button(`Pay ${money(fee)}`, () => {
+          $('dialog').close();
+          sendAction(action, moves);
+        }, 'primary'), closeButton());
+      return;
+    }
+  }
+  sendAction(action, room.moves);
+}
+
+function sendAction(action, moves) {
+  if (link.send({ type: 'act', action, moves })) {
     for (const b of document.querySelectorAll('#actions button, #offers button')) b.disabled = true;
   } else $('message').textContent = 'Not connected. Try again in a moment.';
 }
@@ -222,7 +243,7 @@ function showLanding(before, next) {
   const pos = landed ? game.landing.pos : resolved ? old.players[me].pos : player.pos;
   const space = spaceOf({ pos });
   const dialog = $('landing');
-  const results = old ? landingResults(content, old.players[me], player) : [];
+  const results = old ? landingResults(content, old.players[me], player, pos) : [];
   if (player.pos.ring !== pos.ring && !player.pos.path) results.push(`Moved to ${spaceOf(player).name}`);
   if (player.arrival) results.push('You must enter on your next turn.');
   if (game.winner === me) results.push('You win!');
