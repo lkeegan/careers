@@ -138,7 +138,7 @@ function renderLobby() {
   const offline = room.seats.some((s) => !s.online);
   const ready = enough && !offline && room.seats.every((s) => s.ready);
   $('lobby-start').disabled = !connected || !mine || !ready;
-  $('lobby-note').textContent = !mine ? 'Enter your name to join the table.'
+  $('lobby-note').textContent = !mine ? 'Money · Fame · Happiness'
     : offline ? 'Wait for offline players to reconnect or remove them.'
     : !enough ? 'Waiting for another player.'
     : ready ? 'Everyone is ready. Any player can start.' : 'Waiting for everyone to lock in their formula.';
