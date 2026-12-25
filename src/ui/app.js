@@ -368,7 +368,12 @@ function render() {
   $('new').hidden = room.you === null || over;
   $('deal').hidden = $('quit').hidden = over || actor() === null;
 
-  $('players').replaceChildren(...state.players.map(playerCard));
+  // Your own card has a fixed place. The others follow in turn order after you.
+  const cards = state.players.map(playerCard);
+  const you = room.you ?? 0;
+  const inOrder = [...cards.slice(you), ...cards.slice(0, you)];
+  $('me').replaceChildren(...(room.you === null ? [] : inOrder.splice(0, 1)));
+  $('players').replaceChildren(...inOrder);
   $('log').replaceChildren(...state.log.map((l) => describeLog(content, state, l)).filter(Boolean)
     .slice(-14).reverse().map((t) => h('li', { textContent: t })));
 }

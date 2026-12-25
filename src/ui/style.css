@@ -120,6 +120,7 @@ aside { overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padd
 #actions { display: grid; gap: 8px; }
 .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 #players { display: grid; gap: 10px; }
+#me:empty { display: none; }
 .player { border: 2px solid transparent; padding: 11px 14px; }
 .player.active { border-color: var(--player); }
 .player h3 { color: var(--player); font-size: 19px; overflow-wrap: anywhere; }
@@ -142,7 +143,13 @@ dialog label input:not([type=checkbox]) { width: 60%; min-width: 0; }
 dialog fieldset { border: 1px solid var(--line); border-radius: 10px; margin: 12px 0; }
 dialog button { margin: 8px 8px 0 0; }
 
-@media (max-width: 900px) { #game { grid-template-columns: minmax(0, 1fr); height: auto; } #turn-board { position: static; margin-bottom: -8px; } #table { max-width: none; } aside { overflow: visible; } }
+@media (max-width: 900px) { #game { grid-template-columns: minmax(0, 1fr); height: auto; } #turn-board { position: static; margin-bottom: -8px; } #table { max-width: none; } aside { overflow: visible; } #choices { order: -1; } }
+@media (min-width: 600px) and (max-width: 900px) {
+  aside { display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
+  aside > :not(#me, #choices) { grid-column: 1 / -1; }
+  aside:has(#me:empty) #choices { grid-column: 1 / -1; }
+  #players { grid-template-columns: 1fr 1fr; }
+}
 
 #board { aspect-ratio: 1; }
 #board text, #landing text, #zoom text { text-anchor: middle; font-family: 'Arial Narrow', 'Liberation Sans', Arial, sans-serif; }
