@@ -215,7 +215,7 @@ const spaceOf = (p) => (p.pos.path ? content.paths[p.pos.path].spaces[p.pos.step
 function showSpace(space) {
   const career = Object.values(content.paths).find((path) => path.spaces.includes(space));
   $('space-name').textContent = career
-    ? `${career.name} · ${career.spaces.indexOf(space) + 1}/${career.spaces.length} · ${space.name}`
+    ? `${career.name} · ${space.name}`
     : space.name;
   $('space-text').textContent = describeSpace(content, space) + (career
     ? ` Exit onto ${content.ring[career.exit].name}.` : '');
@@ -295,9 +295,6 @@ function render() {
   const over = state.winner !== null;
   const mine = actor() === state.active;
   placeTokens(board, state.players, state.active);
-  const sizes = state.deckSizes ?? { invite: state.decks.invite.length, knowhow: state.decks.knowhow.length };
-  $("exp").textContent = "Experience · " + sizes.knowhow;
-  $("opp").textContent = "Opportunity · " + sizes.invite;
   showSpace(spaceOf(p));
   const last = state.log.findLast((l) => l.event === 'land');
   $('last-move').textContent = last ? describeLog(content, state, last) : '';

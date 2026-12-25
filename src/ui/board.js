@@ -148,12 +148,9 @@ function inside(g, space, steps, i, angle) {
 function centre(svg) {
   const g = group(1000, 1000);
   svg.append(g);
-  for (const [offset, fill, id, name] of [[-90, '#f5c66d', 'opp', 'OPPORTUNITY'], [90, '#ed9b83', 'exp', 'EXPERIENCE']]) {
+  for (const [offset, fill] of [[-90, '#f5c66d'], [90, '#ed9b83']]) {
     const deck = group(0, offset);
     deck.append(box(280, 180, fill));
-    const count = el('text', { id, y: offset < 0 ? -105 : 122, 'font-size': 18, 'font-weight': 800 });
-    count.textContent = name;
-    deck.append(count);
     g.append(deck);
   }
   g.append(el('path', { fill: red, d: 'M-105 -52C-214 -94 -185 -196 -118 -168C-72 -240 25 -142 -105 -52Z' }),
