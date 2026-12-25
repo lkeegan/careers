@@ -5,11 +5,16 @@ import { DEGREES, describeAction, describeCard, describeLog, describeSpace, land
 import { balanceFormula } from './formula.js';
 import { playMove, showDice } from './playback.js';
 import { connect } from './net.js';
+import { withSymbols } from './symbols.js';
 import { zoomSquare } from './zoom.js';
 
 const $ = (id) => document.getElementById(id);
-const h = (tag, props = {}, ...kids) => {
+/** Set an element's text, colouring its hearts and stars. */
+const write = (node, text) => node.replaceChildren(...withSymbols(text, (symbol, kind) =>
+  Object.assign(document.createElement('i'), { className: kind, textContent: symbol })));
+const h = (tag, { textContent, ...props } = {}, ...kids) => {
   const n = Object.assign(document.createElement(tag), props);
+  if (textContent != null) write(n, textContent);
   n.append(...kids.filter((k) => k != null && k !== false));
   return n;
 };
@@ -217,8 +222,8 @@ function showSpace(space) {
   $('space-name').textContent = career
     ? `${career.name} · ${space.name}`
     : space.name;
-  $('space-text').textContent = describeSpace(content, space) + (career
-    ? ` Exit onto ${content.ring[career.exit].name}.` : '');
+  write($('space-text'), describeSpace(content, space) + (career
+    ? ` Exit onto ${content.ring[career.exit].name}.` : ''));
 }
 
 const PROMPTS = {
@@ -297,7 +302,7 @@ function render() {
   placeTokens(board, state.players, state.active);
   showSpace(spaceOf(p));
   const last = state.log.findLast((l) => l.event === 'land');
-  $('last-move').textContent = last ? describeLog(content, state, last) : '';
+  write($('last-move'), last ? describeLog(content, state, last) : '');
   const roll = state.log.findLast((l) => l.event === 'roll');
   showDice($('dice'), roll?.dice ?? []);
   $('dice').title = roll ? describeLog(content, state, roll) : '';
@@ -305,7 +310,7 @@ function render() {
   const who = over ? state.winner : state.active;
   $('turn').textContent = who === room.you ? (over ? 'You win!' : 'Your turn') : `${state.players[who].name}${over ? ' wins!' : "'s turn"}`;
   $('turn').style.color = COLOURS[who];
-  $('prompt').textContent = prompt(p);
+  write($('prompt'), prompt(p));
   const actions = mine ? legalActions(content, state) : [];
   $('actions').replaceChildren(...actions.map((a, i) =>
     button(describeAction(content, state, a), () => act(a), actionColour(a, i === 0))),

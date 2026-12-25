@@ -1,6 +1,7 @@
 :root {
   --night: #131a33; --panel: #1d2748; --line: #35426f; --text: #f3ecdc; --soft: #b4bbd6;
   --cash: #ffd765; --renown: #ff9d5c; --joy: #ff8999; --salary: #9db7ff; --bad: #e0708a; --card: #c8a8f0;
+  --heart: #ff6257; --star: #ff9d5c;
   --invite: #f6c77c; --knowhow: #efa48c; --roll: #7ccb8b;
   color-scheme: dark;
 }
@@ -18,6 +19,11 @@ button.invite { --button: var(--invite); }
 button.knowhow { --button: var(--knowhow); }
 button.roll { --button: var(--roll); }
 button:is(.invite, .knowhow, .roll):hover { border-color: #fff; }
+/* Darker hearts and stars, to stand out on light buttons. */
+button:is(.primary, .invite, .knowhow, .roll), .cards { --heart: #c32a1c; --star: #a94f00; }
+.heart, .star { font-style: normal; }
+.heart { color: var(--heart); }
+.star { color: var(--star); }
 button.quiet { background: none; font-size: 14px; padding: 6px 10px; color: var(--soft); }
 :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .error { color: #ffa3b5; margin: 0; }

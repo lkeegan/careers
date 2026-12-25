@@ -1,4 +1,5 @@
 import { drawings } from './illustrations.js';
+import { withSymbols } from './symbols.js';
 
 export const COLOURS = ['#ff8a5c', '#5cc8ff', '#b7e36a', '#e79bff', '#ffd84d', '#6fe0c0'];
 const ink = '#231f1b';
@@ -19,7 +20,8 @@ const box = (w, h, fill, r = 0) => el('rect', {
 function print(g, str, y, size, width, fill = ink, weight = 600) {
   const estimated = str.length * size * 0.69;
   const attrs = estimated > width ? { textLength: width, lengthAdjust: 'spacingAndGlyphs' } : {};
-  g.append(el('text', { y: y + size * .34, 'font-size': size, 'font-weight': weight, fill, ...attrs }, str));
+  g.append(el('text', { y: y + size * .34, 'font-size': size, 'font-weight': weight, fill, ...attrs },
+    ...withSymbols(str, (symbol, kind) => el('tspan', { fill: kind === 'heart' ? red : gold }, symbol))));
 }
 function picture(g, id, y, scale = 1) {
   g.append(el('path', { d: drawings[id], transform: `translate(0 ${y}) scale(${scale}) translate(-50 -35)`,
