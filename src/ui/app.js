@@ -199,6 +199,14 @@ function sendAction(action, moves) {
   } else $('message').textContent = 'Not connected. Try again in a moment.';
 }
 
+/** Buttons that use a card match that card. Buttons that roll the dice are green. */
+function actionColour(action, first) {
+  if (action.type === 'invite') return 'invite';
+  if (action.type === 'knowhow' || (action.type === 'enter' && action.steps)) return 'knowhow';
+  if (['roll', 'payAndRoll', 'enter'].includes(action.type)) return 'roll';
+  return first && action.type !== 'bankrupt' ? 'primary' : '';
+}
+
 const spaceOf = (p) => (p.pos.path ? content.paths[p.pos.path].spaces[p.pos.step] : content.ring[p.pos.ring]);
 
 function showSpace(space) {
@@ -256,7 +264,7 @@ function showLanding(before, next) {
       dialog.close();
       if (action.type === 'bankrupt') $('quit').click();
       else act(action);
-    }, choices.childElementCount === 0 && action.type !== 'bankrupt' ? 'primary' : '');
+    }, actionColour(action, choices.childElementCount === 0));
     choices.append(btn);
   }
   if (pending) {
@@ -299,7 +307,7 @@ function render() {
   $('prompt').textContent = prompt(p);
   const actions = mine ? legalActions(content, state) : [];
   $('actions').replaceChildren(...actions.map((a, i) =>
-    button(describeAction(content, state, a), () => act(a), i === 0 && a.type !== 'bankrupt' ? 'primary' : '')),
+    button(describeAction(content, state, a), () => act(a), actionColour(a, i === 0))),
   ...(over && room.you !== null ? [button('Play again with this group', () => link.send({ type: 'again' }), 'primary')] : []));
   $('offers').replaceChildren(...state.offers.map(offerCard));
   $('new').hidden = room.you === null || over;

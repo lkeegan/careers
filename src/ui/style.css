@@ -1,6 +1,7 @@
 :root {
   --night: #131a33; --panel: #1d2748; --line: #35426f; --text: #f3ecdc; --soft: #b4bbd6;
   --cash: #ffd765; --renown: #ff9d5c; --joy: #ff8999; --salary: #9db7ff; --bad: #e0708a; --card: #c8a8f0;
+  --invite: #f6c77c; --knowhow: #efa48c; --roll: #7ccb8b;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -12,6 +13,11 @@ button { cursor: pointer; }
 button:hover { border-color: var(--soft); }
 button:disabled { opacity: .45; cursor: default; }
 button.primary { background: var(--cash); border-color: var(--cash); color: #2a1f05; font-weight: 650; }
+button:is(.invite, .knowhow, .roll) { background: var(--button); border-color: var(--button); color: #231f1b; font-weight: 650; }
+button.invite { --button: var(--invite); }
+button.knowhow { --button: var(--knowhow); }
+button.roll { --button: var(--roll); }
+button:is(.invite, .knowhow, .roll):hover { border-color: #fff; }
 button.quiet { background: none; font-size: 14px; padding: 6px 10px; color: var(--soft); }
 :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .error { color: #ffa3b5; margin: 0; }
@@ -136,8 +142,8 @@ dialog button { margin: 8px 8px 0 0; }
 #board svg { background: #37271b; user-select: none; }
 .space { cursor: pointer; }
 .space:hover > :first-child, .space:focus > :first-child { fill: #fff8a2; stroke: #992e14; stroke-width: 6; }
-.cards .invite { background: #f6c77c; }
-.cards .knowhow { background: #efa48c; }
+.cards .invite { background: var(--invite); }
+.cards .knowhow { background: var(--knowhow); }
 .token { filter: drop-shadow(3px 5px 3px #0007); }
 .token.active .pawn-body { stroke: white; stroke-width: 6; }
 #last-move { margin: 0 0 10px; color: var(--soft); font-size: 14px; }
