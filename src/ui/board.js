@@ -178,7 +178,7 @@ function arrows(svg, ring, lane, id) {
   // The graduation arrow sits diagonally above the printed Food Bills heading.
   const arrow = id === 'university' ? group(305, 1295, 135)
     : group(last.x + dx * .45, last.y + dy * .45, Math.atan2(dy, dx) * 180 / Math.PI);
-  if (id !== 'university') arrow.setAttribute('transform', arrow.getAttribute('transform') + ' scale(.5)');
+  if (id !== 'university') arrow.setAttribute('transform', arrow.getAttribute('transform') + ' scale(.7)');
   arrow.append(el('path', { d: 'M-48 -22H29V-34L67 0 29 34V22H-48Z', fill: '#ebae8c', stroke: ink, 'stroke-width': 3 }));
   const label = group(-4, 0, dx < 0 ? 180 : 0);
   print(label, id === 'university' ? 'SALARY' : 'COLLECT', -8, 15, 74);
