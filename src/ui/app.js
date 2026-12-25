@@ -2,6 +2,7 @@ import content from '../content/careers.js';
 import { apply, entryRoute, GOAL_POINTS, legalActions } from '../engine.js';
 import { COLOURS, drawBoard, placeTokens, squarePreview, turnBoard } from './board.js';
 import { DEGREES, describeAction, describeCard, describeLog, describeSpace, landingResults, money } from './describe.js';
+import { celebrate } from './celebrate.js';
 import { balanceFormula } from './formula.js';
 import { playMove, showDice } from './playback.js';
 import { connect } from './net.js';
@@ -81,6 +82,7 @@ async function receive(next) {
     $('dialog').close();
     $('landing').close();
     $('zoom').close();
+    $('win').close();
     show('lobby');
     // Keep in-progress edits when another player connects or changes readiness.
     if (before?.phase !== 'lobby' || before.you !== room.you ||
@@ -112,7 +114,9 @@ async function receive(next) {
   }
   state = room.game;
   if (board) render(); else startBoard();
-  if (changed) showLanding(before, next);
+  if (state.winner !== null) {
+    if (before?.game?.winner == null) showWinner();
+  } else if (changed) showLanding(before, next);
 }
 
 function buildSeatForm() {
@@ -241,7 +245,7 @@ const PROMPTS = {
 };
 
 function prompt(p) {
-  if (state.winner !== null) return state.players.map((x) => `${x.name}: ${x.goal.coin} money, ${x.goal.renown} fame, ${x.goal.joy} happiness`).join(' · ');
+  if (state.winner !== null) return '';
   if (room.you === null) return 'You are watching.';
   if (actor() !== state.active) {
     return state.pending?.type === 'bump' && state.pending.targets.includes(room.you)
@@ -256,9 +260,9 @@ function prompt(p) {
 function showLanding(before, next) {
   const game = next.game;
   const me = next.you;
-  if (me === null || $('dialog').open) return;
+  if (me === null || game.winner !== null || $('dialog').open) return;
   const old = before?.game;
-  const pending = game.active === me && game.winner === null && game.pending;
+  const pending = game.active === me && game.pending;
   const landed = old && game.landing?.player === me && game.landing.id !== old.landing?.id;
   const previousChoice = old?.active === me && old.pending?.type;
   const resolved = previousChoice && !game.pending && ['bump', 'degree', 'gamble'].includes(previousChoice);
@@ -271,7 +275,6 @@ function showLanding(before, next) {
   const results = old ? landingResults(content, old.players[me], player, pos) : [];
   if (player.pos.ring !== pos.ring && !player.pos.path) results.push(`Moved to ${spaceOf(player).name}`);
   if (player.arrival) results.push('You must enter on your next turn.');
-  if (game.winner === me) results.push('You win!');
   if (resolved && !landed && !results.length && previousChoice === 'gamble') return;
 
   const actions = pending ? legalActions(content, game) : [];
@@ -314,6 +317,34 @@ $('dialog').onclose = () => {
   if (room?.phase === 'game' && !animation && awaiting !== room.moves && !$('landing').open) showLanding(null, room);
 };
 
+function showWinner() {
+  const { players, winner } = state;
+  for (const id of ['dialog', 'landing', 'zoom']) $(id).close();
+  const party = h('div', { className: 'party' });
+  const cell = (value, target, shown = String) =>
+    h('td', { className: value >= target ? 'met' : '', textContent: `${shown(value)}/${shown(target)}` });
+  const table = h('table', {},
+    h('thead', {}, h('tr', {}, ...['Player', 'Cash', 'Fame ★', 'Happiness ♥'].map((textContent) => h('th', { textContent })))),
+    h('tbody', {}, ...[winner, ...players.map((_, i) => i).filter((i) => i !== winner)].map((i) => {
+      const p = players[i];
+      const name = h('th', { textContent: p.name });
+      name.style.color = COLOURS[i];
+      return h('tr', {}, name, cell(p.cash, p.goal.coin * 1000, money), cell(p.renown, p.goal.renown), cell(p.joy, p.goal.joy));
+    })));
+  const dialog = $('win');
+  const title = h('h2', { id: 'win-title', textContent: winner === room.you ? 'You win!' : `${players[winner].name} wins!` });
+  title.style.color = COLOURS[winner];
+  // Otherwise a stray Enter would send everyone back to the lobby.
+  title.tabIndex = -1;
+  title.autofocus = true;
+  dialog.replaceChildren(title, party, table, h('div', { className: 'landing-actions' },
+    room.you !== null && button('Play again with this group', () => link.send({ type: 'again' }), 'primary'),
+    button('Look at the board', () => dialog.close(), 'quiet')));
+  if (!dialog.open) dialog.showModal();
+  const stop = celebrate(party, players, winner);
+  dialog.onclose = stop;
+}
+
 function render() {
   const p = state.players[state.active];
   const over = state.winner !== null;
@@ -326,14 +357,13 @@ function render() {
   showDice($('dice'), roll?.dice ?? []);
   $('dice').title = roll ? describeLog(content, state, roll) : '';
 
-  const who = over ? state.winner : state.active;
-  $('turn').textContent = who === room.you ? (over ? 'You win!' : 'Your turn') : `${state.players[who].name}${over ? ' wins!' : "'s turn"}`;
-  $('turn').style.color = COLOURS[who];
+  $('turn').textContent = over ? 'Game over' : state.active === room.you ? 'Your turn' : `${p.name}'s turn`;
+  $('turn').style.color = over ? '' : COLOURS[state.active];
   write($('prompt'), prompt(p));
   const actions = mine ? legalActions(content, state) : [];
   $('actions').replaceChildren(...actions.map((a, i) =>
     button(describeAction(content, state, a), () => act(a), actionColour(a, i === 0))),
-  ...(over && room.you !== null ? [button('Play again with this group', () => link.send({ type: 'again' }), 'primary')] : []));
+  ...(over ? [button('Show the winner', showWinner, 'primary')] : []));
   $('offers').replaceChildren(...state.offers.map(offerCard));
   $('new').hidden = room.you === null || over;
   $('deal').hidden = $('quit').hidden = over || actor() === null;

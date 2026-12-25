@@ -182,3 +182,18 @@ html:has(#zoom[open]) { overflow: hidden; }
 .landing-prompt { font-weight: 650; }
 .landing-actions { display: grid; gap: 8px; margin-top: 16px; }
 .landing-actions button { margin: 0; }
+
+#win { width: min(620px, 94vw); max-height: 94dvh; text-align: center; padding: 18px 20px; }
+#win h2 { font-size: 32px; overflow-wrap: anywhere; outline: 0; }
+.party { position: relative; width: min(100%, 48dvh * 640 / 380); margin: 12px auto; border: 3px solid #ac8960; border-radius: 8px; overflow: hidden; }
+.party svg, .party canvas { display: block; width: 100%; aspect-ratio: 640 / 380; }
+.party canvas { position: absolute; inset: 0; pointer-events: none; }
+.party text { font-family: Arial, sans-serif; text-anchor: middle; }
+.party .token { filter: none; }
+#win table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+#win th, #win td { padding: 4px 5px; border-top: 1px solid var(--line); }
+#win thead th { border: 0; color: var(--soft); font-weight: 400; }
+#win tbody th { text-align: left; overflow-wrap: anywhere; }
+#win td { white-space: nowrap; }
+@media (max-width: 480px) { #win { padding: 16px 12px; } #win table { font-size: 13px; } }
+#win .met { color: #94e5b0; font-weight: 700; }

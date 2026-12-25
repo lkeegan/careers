@@ -2,18 +2,18 @@ import { drawings } from './illustrations.js';
 import { withSymbols } from './symbols.js';
 
 export const COLOURS = ['#ff8a5c', '#5cc8ff', '#b7e36a', '#e79bff', '#ffd84d', '#6fe0c0'];
-const ink = '#231f1b';
+export const ink = '#231f1b';
 const paper = '#fff2da';
 const red = '#c83325';
 const gold = '#e78a15';
 const blue = '#1e5982';
-const el = (tag, attrs = {}, ...kids) => {
+export const el = (tag, attrs = {}, ...kids) => {
   const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
   for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
   n.append(...kids);
   return n;
 };
-const group = (x, y, angle = 0) => el('g', { transform: `translate(${x} ${y}) rotate(${angle})` });
+export const group = (x, y, angle = 0) => el('g', { transform: `translate(${x} ${y}) rotate(${angle})` });
 const box = (w, h, fill, r = 0) => el('rect', {
   x: -w / 2, y: -h / 2, width: w, height: h, fill, rx: r, stroke: ink, 'stroke-width': 2.5,
 });
@@ -309,27 +309,28 @@ export function drawBoard(c, onPick, onOpen) {
   return { svg, tokens, lay };
 }
 
+export const limb = (length, width) => el('path', { d: `M0 0V${length}`, stroke: ink, 'stroke-width': width, 'stroke-linecap': 'round' });
+
 // Joint origins are at the hip and knee. The shoe sits 44 units below the hip.
 function leg(colour) {
   const thigh = el('g', { class: 'thigh' });
   const shin = el('g', { class: 'shin' });
-  const segment = () => el('path', { d: 'M0 0V21', stroke: ink, 'stroke-width': 10, 'stroke-linecap': 'round' });
   const knee = group(0, 21);
-  shin.append(segment(),
+  shin.append(limb(21, 10),
     el('path', { d: 'M-6 15H5L9 19Q19 19 17 26H-7Z', fill: colour, stroke: ink, 'stroke-width': 3 }),
     el('path', { d: 'M-6 24H16', stroke: paper, 'stroke-width': 3 }));
   knee.append(shin);
-  thigh.append(segment(), knee);
+  thigh.append(limb(21, 10), knee);
   return thigh;
 }
 
-function pawn(player, i) {
+export function pawn(player, i, id = 'pawn') {
   const token = el('g', { class: 'token', 'aria-label': player.name });
-  const gradient = el('linearGradient', { id: 'pawn-' + i });
+  const gradient = el('linearGradient', { id: `${id}-${i}` });
   for (const [offset, shade, mix = 'black'] of [[0, '55%'], [.27, '79%', 'white'], [.55, '95%'], [1, '42%']]) {
     gradient.append(el('stop', { offset, 'stop-color': `color-mix(in srgb, ${COLOURS[i]} ${shade}, ${mix})` }));
   }
-  const paint = `url(#pawn-${i})`;
+  const paint = `url(#${id}-${i})`;
   const legs = el('g', { class: 'legs', visibility: 'hidden' });
   for (const x of [-10, 10]) {
     const hip = group(x, -44);
