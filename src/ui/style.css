@@ -89,6 +89,7 @@ body:has(#lobby:not([hidden])) { background: radial-gradient(ellipse at top, #34
 
 #game { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; padding: 12px; height: 100vh; }
 #table { container-type: inline-size; position: relative; align-self: center; justify-self: center; aspect-ratio: 1; width: 100%; max-width: calc(100vh - 24px); }
+#turn-board { position: absolute; z-index: 1; top: 6px; left: 6px; width: 40px; height: 40px; padding: 0; border-radius: 50%; font-size: 22px; line-height: 1; box-shadow: 0 2px 8px #0008; }
 #board svg { display: block; width: 100%; height: auto; }
 #centre { margin-bottom: 14px; }
 #turn { overflow-wrap: anywhere; font-size: 25px; }
@@ -141,7 +142,7 @@ dialog label input:not([type=checkbox]) { width: 60%; min-width: 0; }
 dialog fieldset { border: 1px solid var(--line); border-radius: 10px; margin: 12px 0; }
 dialog button { margin: 8px 8px 0 0; }
 
-@media (max-width: 900px) { #game { grid-template-columns: minmax(0, 1fr); height: auto; } #table { max-width: none; } aside { overflow: visible; } }
+@media (max-width: 900px) { #game { grid-template-columns: minmax(0, 1fr); height: auto; } #turn-board { position: static; margin-bottom: -8px; } #table { max-width: none; } aside { overflow: visible; } }
 
 #board { aspect-ratio: 1; }
 #board text, #landing text, #zoom text { text-anchor: middle; font-family: 'Arial Narrow', 'Liberation Sans', Arial, sans-serif; }
