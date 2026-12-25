@@ -206,9 +206,12 @@ function act(action) {
   sendAction(action, room.moves);
 }
 
+let awaiting = null; // the move count when we last sent an action
+
 function sendAction(action, moves) {
   if (link.send({ type: 'act', action, moves })) {
-    for (const b of document.querySelectorAll('#actions button, #offers button')) b.disabled = true;
+    awaiting = room.moves;
+    for (const b of document.querySelectorAll('#actions button, #offers button, #landing button')) b.disabled = true;
   } else $('message').textContent = 'Not connected. Try again in a moment.';
 }
 
@@ -248,7 +251,8 @@ function prompt(p) {
 }
 
 // The mover is often no longer the active player when the server replies.
-// Only that player's browser opens the square. OK is a local acknowledgement.
+// Only that player's browser opens the square. OK is a local acknowledgement, but
+// a choice has to be made before the popup goes away.
 function showLanding(before, next) {
   const game = next.game;
   const me = next.you;
@@ -280,11 +284,14 @@ function showLanding(before, next) {
     }, actionColour(action, choices.childElementCount === 0));
     choices.append(btn);
   }
-  if (pending) {
-    choices.append(button('Back to board', () => dialog.close(), 'quiet'));
-  } else {
-    choices.append(button('OK', () => dialog.close(), 'primary'));
+  if (!pending) choices.append(button('OK', () => dialog.close(), 'primary'));
+  // These can be settled with another player's help.
+  if (['bump', 'pay'].includes(pending?.type)) {
+    choices.append(button('Make a deal', () => { dialog.close(); $('deal').click(); }));
   }
+  dialog.onkeydown = dialog.oncancel = (e) => {
+    if (pending && (e.type === 'cancel' || e.key === 'Escape')) e.preventDefault();
+  };
 
   const heading = pos.path ? content.paths[pos.path].name : 'You landed on';
   dialog.replaceChildren(
@@ -294,11 +301,18 @@ function showLanding(before, next) {
     h('p', { textContent: describeSpace(content, space) }),
     ...results.map((textContent) => h('div', { className: 'landing-result', textContent })),
     ...(pending ? [h('p', { className: 'landing-prompt', textContent: prompt(player) })] : []),
-    choices);
+    choices,
+    // Below the choices, so that an offer arriving does not move them.
+    ...(pending ? game.offers.map(offerCard) : []));
   $('zoom').close();
   dialog.showModal();
   dialog.scrollTop = 0;
 }
+
+// Cancelling a deal or bankruptcy returns to the choice it was opened from.
+$('dialog').onclose = () => {
+  if (room?.phase === 'game' && !animation && awaiting !== room.moves && !$('landing').open) showLanding(null, room);
+};
 
 function render() {
   const p = state.players[state.active];
