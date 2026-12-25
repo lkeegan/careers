@@ -95,6 +95,7 @@ function outside(g, c, s, i, preview = false) {
     captions[i].forEach((line, j) => print(g, line, [-97, 23, 92][j], j === 2 ? 29 : 22, 256));
   } else {
     const panel = group(0, 0, s.corner && !preview ? -45 : 0);
+    if (s.corner) panel.setAttribute('class', 'diagonal');
     g.append(panel);
     const w = s.corner ? 196 : i === 10 ? 132 : 178;
     print(panel, s.name.toUpperCase(), -100, 27, w, ink, 900);
@@ -200,25 +201,29 @@ export function squarePreview(c, pos) {
   return svg;
 }
 
-export function drawBoard(c, onPick) {
+/** Pointing at a square calls onPick. Clicking it also calls onOpen with its place on the board. */
+export function drawBoard(c, onPick, onOpen) {
   const lay = layout(c);
   const svg = el('svg', { viewBox: '-14 -14 2028 2028', 'aria-label': 'Careers board' });
   svg.append(el('rect', { x: -14, y: -14, width: 2028, height: 2028, fill: '#35261c' }),
     el('rect', { width: 2000, height: 2000, fill: '#6995a1' }));
   centre(svg);
-  function spaceGroup(space, spot, angle) {
-    const g = group(spot.x, spot.y, angle);
+  function spaceGroup(space, pos, spot, angle) {
+    // Career tiles stay square to the board and only turn their printing.
+    const g = group(spot.x, spot.y, pos.path ? 0 : angle);
     g.setAttribute('class', 'space');
     g.setAttribute('tabindex', '0');
     g.setAttribute('role', 'button');
     g.setAttribute('aria-label', space.name);
     const pick = () => onPick(space);
-    for (const event of ['mouseenter', 'focus', 'click']) g.addEventListener(event, pick);
-    g.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } };
+    const open = () => { pick(); onOpen(space, { pos, spot, angle }); };
+    for (const event of ['mouseenter', 'focus']) g.addEventListener(event, pick);
+    g.onclick = open;
+    g.onkeydown = (e) => { if (!e.repeat && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(); } };
     svg.append(g);
     return g;
   }
-  c.ring.forEach((space, i) => outside(spaceGroup(space, lay.ring[i], 90 * Math.floor(i / 8)), c, space, i));
+  c.ring.forEach((space, i) => outside(spaceGroup(space, { ring: i }, lay.ring[i], 90 * Math.floor(i / 8)), c, space, i));
   for (const [id, lane] of Object.entries(lay.lanes)) {
     const angle = 90 * Math.floor(lane.start / 8);
     const [x, y, title] = labels[id];
@@ -233,7 +238,7 @@ export function drawBoard(c, onPick) {
     print(heading, title.slice(1).toUpperCase(), 22, 20, 86, ink, 800);
     label.append(heading);
     svg.append(label);
-    c.paths[id].spaces.forEach((space, i) => inside(spaceGroup(space, lane.steps[i], 0), space, lane.steps, i, angle));
+    c.paths[id].spaces.forEach((space, i) => inside(spaceGroup(space, { path: id, step: i }, lane.steps[i], angle), space, lane.steps, i, angle));
   }
   const details = el('g', { 'pointer-events': 'none' });
   for (const [id, lane] of Object.entries(lay.lanes)) arrows(details, lay.ring, lane, id);

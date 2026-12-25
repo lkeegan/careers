@@ -5,6 +5,7 @@ import { DEGREES, describeAction, describeCard, describeLog, describeSpace, land
 import { balanceFormula } from './formula.js';
 import { playMove, showDice } from './playback.js';
 import { connect } from './net.js';
+import { zoomSquare } from './zoom.js';
 
 const $ = (id) => document.getElementById(id);
 const h = (tag, props = {}, ...kids) => {
@@ -69,6 +70,7 @@ async function receive(next) {
     if (room.you !== null) $('name').value = '';
     $('dialog').close();
     $('landing').close();
+    $('zoom').close();
     show('lobby');
     // Keep in-progress edits when another player connects or changes readiness.
     if (before?.phase !== 'lobby' || before.you !== room.you ||
@@ -164,10 +166,11 @@ const actor = () => room.you;
 
 function startBoard() {
   show('game');
-  board = drawBoard(content, showSpace);
+  board = drawBoard(content, showSpace, (space, place) =>
+    zoomSquare($('zoom'), content, board, place, `${space.name}. ${describeSpace(content, space)}`));
   $('board').replaceChildren(board.svg);
   board.svg.addEventListener('mouseleave', () => {
-    if (state) showSpace(spaceOf(state.players[state.active]));
+    if (state && !$('zoom').open) showSpace(spaceOf(state.players[state.active]));
   });
   render();
 }
@@ -282,6 +285,7 @@ function showLanding(before, next) {
     ...results.map((textContent) => h('div', { className: 'landing-result', textContent })),
     ...(pending ? [h('p', { className: 'landing-prompt', textContent: prompt(player) })] : []),
     choices);
+  $('zoom').close();
   dialog.showModal();
   dialog.scrollTop = 0;
 }
