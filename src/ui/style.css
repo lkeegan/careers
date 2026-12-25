@@ -91,8 +91,7 @@ dialog button { margin: 8px 8px 0 0; }
 
 @media (max-width: 900px) { #game { grid-template-columns: minmax(0, 1fr); height: auto; } #table { max-width: none; } aside { overflow: visible; } }
 
-#board { aspect-ratio: 1; overflow: auto; box-shadow: 0 5px 24px #0005; }
-#board.zoom svg { width: max(200%, 1400px); }
+#board { aspect-ratio: 1; box-shadow: 0 5px 24px #0005; }
 #board text, #landing text { text-anchor: middle; font-family: 'Arial Narrow', 'Liberation Sans', Arial, sans-serif; }
 #board svg { background: #37271b; user-select: none; }
 .space { cursor: pointer; }

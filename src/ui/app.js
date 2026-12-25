@@ -162,21 +162,7 @@ $('lobby-leave').onclick = () => link.send({ type: 'leave' });
 /** The seat this screen may act for right now, or null. */
 const actor = () => room.you;
 
-$('zoom').onclick = () => {
-  const viewport = $('board');
-  const zoom = viewport.classList.toggle('zoom');
-  $('zoom').textContent = zoom ? 'Fit board' : 'Zoom board';
-  if (zoom) {
-    const p = state.players[state.active].pos;
-    const spot = p.path ? board.lay.lanes[p.path].steps[p.step] : board.lay.ring[p.ring];
-    viewport.scrollLeft = spot.x / 2000 * viewport.scrollWidth - viewport.clientWidth / 2;
-    viewport.scrollTop = spot.y / 2000 * viewport.scrollHeight - viewport.clientHeight / 2;
-  }
-};
-
 function startBoard() {
-  $('board').classList.remove('zoom');
-  $('zoom').textContent = 'Zoom board';
   show('game');
   board = drawBoard(content, showSpace);
   $('board').replaceChildren(board.svg);

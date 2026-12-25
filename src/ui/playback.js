@@ -41,15 +41,6 @@ function roll(container, dice, duration) {
   container.replaceChildren(...cubes);
 }
 
-function follow(view, spot) {
-  if (!view.classList.contains('zoom')) return;
-  const x = spot.x / 2000 * view.scrollWidth - view.scrollLeft;
-  const y = spot.y / 2000 * view.scrollHeight - view.scrollTop;
-  if (Math.min(x, y, view.clientWidth - x, view.clientHeight - y) < 55) {
-    view.scrollBy({ left: x - view.clientWidth / 2, top: y - view.clientHeight / 2, behavior: 'smooth' });
-  }
-}
-
 // Keep one stride cycle going across all the squares in a single run.
 async function runPawn(board, positions, active, steps, duration, signal) {
   const player = steps[0].player;
@@ -97,7 +88,6 @@ async function runPawn(board, positions, active, steps, duration, signal) {
       const start = pawn.style.transform;
       positions[player].pos = pos;
       placeTokens(board, positions, active);
-      follow(board.svg.parentElement, to);
       await animate(pawn, { transform: [start, pawn.style.transform] }, { duration }).finished;
     }
     // Blend the final stride back to a standing pose as the body lowers.
