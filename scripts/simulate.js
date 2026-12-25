@@ -1,5 +1,5 @@
 // Plays many games with simple bots to check length and balance.
-// Usage: npm run simulate -- [games] [workers]
+// Usage: pnpm run simulate [games] [workers]
 import { availableParallelism } from 'node:os';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import content from '../src/content/careers.js';

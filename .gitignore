@@ -13,6 +13,3 @@ dist/
 *.[hH][eE][iI][cC]
 *.[aA][vV][iI][fF]
 *.[sS][vV][gG]
-
-# This project uses npm and package-lock.json.
-/pnpm-lock.yaml
