@@ -1,3 +1,4 @@
+import * as printed from '../content/printed.ts';
 import { drawings } from './illustrations.ts';
 import { reducedMotion } from './motion.ts';
 import { withSymbols } from './symbols.ts';
@@ -42,6 +43,42 @@ function printLines(g: SVGElement, lines: string[], place: (line: number) => num
 }
 const print = (g: SVGElement, str: string, y: number, size: number, width: number, fill?: string, weight?: number) =>
   printLines(g, [str], () => y, size, width, { fill, weight, squeeze: .6 });
+function wrap(text: string, size: number, weight: number, width: number) {
+  const lines: string[] = [];
+  // Numbers stay with their hearts and stars.
+  for (const word of text.replace(/ (?=[♥★]|½$)/g, '\u00a0').split(' ')) {
+    const longer = `${lines.at(-1)} ${word}`;
+    if (lines.length && measure(longer, size, weight) <= width) lines[lines.length - 1] = longer;
+    else lines.push(word);
+  }
+  return lines;
+}
+// Wrapped paragraphs, centred between two heights in the largest letters that fit.
+interface Paragraph { text: string; fill?: string; weight?: number }
+function printText(g: SVGElement, paragraphs: Paragraph[], [top, bottom]: [number, number], width: number, largest: number) {
+  for (let size = largest; ; size -= .5) {
+    const wrapped = paragraphs.map(({ text, weight = 600 }) => {
+      let lines = wrap(text, size, weight, width);
+      // Even out the lines, rather than leaving a word alone on the last one.
+      for (let narrow = width - 4; narrow > width / 2; narrow -= 4) {
+        const even = wrap(text, size, weight, narrow);
+        if (even.length > lines.length || even.some((line) => measure(line, size, weight) > narrow)) break;
+        lines = even;
+      }
+      return lines;
+    });
+    const line = size * 1.15, gap = size * .35;
+    const height = wrapped.flat().length * line + (wrapped.length - 1) * gap;
+    if (height > bottom - top && size > 5) continue;
+    let y = (top + bottom - height + line) / 2;
+    wrapped.forEach((lines, i) => {
+      const from = y;
+      printLines(g, lines, (j) => from + j * line, size, width, paragraphs[i]);
+      y += lines.length * line + gap;
+    });
+    return;
+  }
+}
 function picture(g: SVGElement, id: string | number, y: number, scale = 1) {
   g.append(el('path', { d: drawings[id], transform: `translate(0 ${y}) scale(${scale}) translate(-50 -35)`,
     fill: '#fff4dc', stroke: ink, 'stroke-width': 1.9, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
@@ -105,10 +142,12 @@ const captions: Record<number, string[]> = {
   29: ['Buy a yacht', '£2,000 · 4 ♥', '£8,000 · 8 ♥', '£16,000 · 12 ♥'],
   31: ['Buy a statue', '£4,000 · 4 ★', '£8,000 · 10 ★', '£12,000 · 16 ★'],
 };
+const isOpportunity = (s: RingSpace, i: number) => !s.corner && !s.entrance && !captions[i];
+const ringBox = (s: RingSpace, i: number) => box(s.corner ? 300 : 200, 300,
+  s.corner ? '#b4c6d0' : isOpportunity(s, i) ? '#f6c77c' : s.entrance ? paper : '#efa48c');
 function outside(g: SVGElement, c: Content, s: RingSpace, i: number, preview = false) {
-  const opportunity = !s.corner && !s.entrance && !captions[i];
-  g.append(box(s.corner ? 300 : 200, 300, s.corner ? '#b4c6d0' : opportunity ? '#f6c77c' : s.entrance ? paper : '#efa48c'));
-  if (opportunity) {
+  g.append(ringBox(s, i));
+  if (isOpportunity(s, i)) {
     printLines(g, ['OPPORTUNITY', 'KNOCKS'], (j) => -20 + 42 * j, 34, 177, { weight: 900, squeeze: .7 });
   } else if (s.entrance) {
     const path = c.paths[s.entrance];
@@ -122,8 +161,9 @@ function outside(g: SVGElement, c: Content, s: RingSpace, i: number, preview = f
     printLines(g, lines, (j) => -29 + 28 * j, 21, 173);
   } else if (!i) {
     print(g, 'PAYDAY', -40, 62, 244, ink, 950);
-    printLines(g, captions[i].slice(0, 2), (j) => [-97, 23][j], 22, 256);
-    print(g, captions[i][2], 92, 29, 256);
+    const lines = preview ? printed.ring[i].slice(1) : captions[i];
+    printLines(g, lines.slice(0, 2), (j) => [-97, 23][j], 22, 256);
+    print(g, lines[2], 92, 29, 256);
   } else {
     const panel = group(0, 0, s.corner && !preview ? -45 : 0);
     if (s.corner) panel.setAttribute('class', 'diagonal');
@@ -224,17 +264,43 @@ function arrows(svg: SVGElement, ring: Point[], lane: Lane, id: PathId) {
   svg.append(entry, arrow);
 }
 
+/** The same square with everything the original board says. */
+function fullFace(g: SVGElement, c: Content, pos: Position) {
+  if (pos.path) {
+    const space = c.paths[pos.path].spaces[pos.step];
+    const [fill, ...others] = new Set(space.effects.map((e) => reward(e)[1]));
+    g.append(box(100, 100, paper));
+    printText(g, [{ text: space.name }, { text: printed.paths[pos.path][pos.step], weight: 850, fill: others.length ? ink : fill }],
+      [-45, 45], 86, 15);
+    return;
+  }
+  const space = c.ring[pos.ring];
+  const text = printed.ring[pos.ring];
+  // Opportunity Knocks and Payday already fit.
+  if (!text || !pos.ring) { outside(g, c, space, pos.ring, true); return; }
+  g.append(ringBox(space, pos.ring));
+  const width = space.corner ? 272 : 180;
+  const panel = group(0, 0);
+  if (space.corner) panel.setAttribute('class', 'diagonal');
+  g.append(panel);
+  const [heading, ...paragraphs] = text;
+  print(panel, heading, -122, 27, width, ink, 900);
+  if (!space.entrance) picture(panel, pos.ring, -70, .95);
+  printText(panel, paragraphs.map((text) => ({ text })), [space.entrance ? -95 : -32, 142], width, 21);
+}
+
 // Redraw the printed face upright, without the pawn, route arrows or board rotation.
-export function squarePreview(c: Content, pos: Position) {
+export function squarePreview(c: Content, pos: Position, full = false) {
   const svg = el('svg', { 'aria-hidden': 'true' });
   if (pos.path) {
     svg.setAttribute('viewBox', '-52 -52 104 104');
-    inside(svg, c.paths[pos.path].spaces[pos.step], [], 0, 0);
+    if (!full) inside(svg, c.paths[pos.path].spaces[pos.step], [], 0, 0);
   } else {
     const space = c.ring[pos.ring];
     svg.setAttribute('viewBox', space.corner ? '-152 -152 304 304' : '-102 -152 204 304');
-    outside(svg, c, space, pos.ring, true);
+    if (!full) outside(svg, c, space, pos.ring, true);
   }
+  if (full) fullFace(svg, c, pos);
   return svg;
 }
 

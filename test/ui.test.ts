@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import content from '../src/content/careers.ts';
+import * as printed from '../src/content/printed.ts';
 import { isGoal } from '../src/engine.ts';
 import type { PathId } from '../src/types.ts';
 import { layout } from '../src/ui/board.ts';
@@ -46,5 +47,12 @@ test('printed paths use distinct neighbouring cells and meet their entrances and
     for (const [p, q] of [[steps[0], ring[start]], [steps.at(-1)!, ring[exit]]]) {
       assert.deepEqual([Math.abs(p.x - q.x), Math.abs(p.y - q.y)].sort((a, b) => a - b), [50, 200], id);
     }
+  }
+});
+
+test('every square that needs longer wording has it', () => {
+  content.ring.forEach((space, i) => assert.equal(!!printed.ring[i], space.name !== 'Opportunity Knocks', space.name));
+  for (const [id, path] of Object.entries(content.paths)) {
+    assert.equal(printed.paths[id as keyof typeof printed.paths].length, path.spaces.length, id);
   }
 });

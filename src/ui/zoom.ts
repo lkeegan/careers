@@ -1,4 +1,4 @@
-import { squarePreview, turn, turned } from './board.ts';
+import { el, squarePreview, turn, turned } from './board.ts';
 import { reducedMotion } from './motion.ts';
 import type { Board, Place } from './board.ts';
 import type { Timing } from './motion.ts';
@@ -16,6 +16,9 @@ export function zoomSquare(dialog: HTMLDialogElement, content: Content, board: B
   const start = turned(spot);
 
   const square = squarePreview(content, pos);
+  // The full wording fades in over the shorter version as the square grows.
+  const full = el('g', {}, ...squarePreview(content, pos, true).childNodes);
+  square.append(full);
   const face = square.viewBox.baseVal;
   square.style.setProperty('--ratio', String(face.width / face.height));
   // Small career squares would look clumsy filling the screen.
@@ -33,11 +36,13 @@ export function zoomSquare(dialog: HTMLDialogElement, content: Content, board: B
       `translate(${dx}px, ${dy}px) rotate(${shortest(angle + turn)}deg) scale(${face.width * scale / to.width})`,
       'translate(0px, 0px) rotate(0deg) scale(1)',
     ] }, options),
+    full.animate({ opacity: [0, 1] }, options),
     dialog.animate({ backgroundColor: ['rgb(8 11 26 / 0)', 'rgb(8 11 26 / .75)'] }, options),
   ];
   // Corner squares are printed diagonally, so their faces turn within the box.
-  const diagonal = square.querySelector('.diagonal');
-  if (diagonal) animations.push(diagonal.animate({ transform: ['rotate(-45deg)', 'rotate(0deg)'] }, options));
+  for (const diagonal of square.querySelectorAll('.diagonal')) {
+    animations.push(diagonal.animate({ transform: ['rotate(-45deg)', 'rotate(0deg)'] }, options));
+  }
 
   let closing = false;
   const shrink = () => {
