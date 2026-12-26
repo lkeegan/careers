@@ -5,19 +5,13 @@ import { spaceAt } from '../engine.ts';
 import { act, moveButtons } from './actions.ts';
 import { COLOURS } from './board.ts';
 import { offerCard } from './deals.ts';
-import { DEGREES, describeCard, describeSpace, money } from './describe.ts';
+import { DEGREES, describeCard, money } from './describe.ts';
 import { $, button, h, write } from './dom.ts';
 import { send } from './net.ts';
 import { showDice } from './playback.ts';
 import { game, room } from './session.ts';
 import { zoomCard } from './zoom.ts';
-import type { Card, PathId, Pending, Player, RingSpace } from '../types.ts';
-
-function showSpace(space: RingSpace) {
-  const career = Object.values(content.paths).find((path) => path.spaces.some((x) => x === space));
-  $('space-name').textContent = (career ? `${career.name} · ` : '') + space.name;
-  write($('space-text'), describeSpace(content, space) + (career ? ` Exit onto ${content.ring[career.exit].name}.` : ''));
-}
+import type { Card, PathId, Pending, Player } from '../types.ts';
 
 const PROMPTS: Partial<Record<Pending['type'], string>> = {
   bump: 'You landed on someone. Send them away, or make a deal?', invite: 'Use your new Opportunity now?',
@@ -46,7 +40,6 @@ export function renderPanel() {
   const p = state.players[state.active];
   const over = state.winner !== null;
   const mine = you === state.active;
-  showSpace(spaceAt(content, p.pos));
   const last = state.log.findLast((l) => l.event === 'land');
   $('last-move').textContent = last ? `${state.players[last.player].name} landed on ${last.name}` : '';
   const roll = state.log.findLast((l) => l.event === 'roll');
