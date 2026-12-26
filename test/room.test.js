@@ -67,6 +67,7 @@ test('nobody can offer, accept or go bankrupt in another seat\'s name', () => {
   assert.equal(offered.game.offers[0].from, other);
   assert.equal(offered.game.offers[0].note.length, 80);
   refuse(() => act(offered, other, { type: 'accept', id: 1, player: active }), /possible/);
+  refuse(() => act(offered, active, { type: 'accept', id: 9 }), /^No such offer\.$/);
   assert.equal(act(offered, active, { type: 'accept', id: 1 }).game.players[active].cash, 1100);
   const rich = structuredClone(r);
   rich.game.players.forEach((p) => { p.cash = 9000; });

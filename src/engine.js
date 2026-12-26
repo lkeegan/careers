@@ -3,6 +3,10 @@
 // Board, paths and cards live in `content` (see src/content/).
 
 export const GOAL_POINTS = 60;
+
+/** An action refused for a reason worth showing to the player. */
+export class RuleError extends Error {}
+
 const START_CASH = 1000;
 const START_SALARY = 1000;
 
@@ -521,7 +525,7 @@ function bankrupt(c, s, index) {
 function deal(c, s, a) {
   if (a.type === 'offer') {
     if (!Number.isInteger(a.to) || !Number.isInteger(a.from) || a.from === a.to || !s.players[a.from] || !s.players[a.to]) throw new Error('Bad offer');
-    if (a.from !== s.active && a.to !== s.active) throw new Error('One side must be the active player');
+    if (a.from !== s.active && a.to !== s.active) throw new RuleError('One side must be the active player.');
     const side = (x = {}) => ({ cash: x.cash ?? 0, cards: [...new Set(x.cards ?? [])] });
     const offer = { id: s.nextOffer++, from: a.from, to: a.to, give: side(a.give), get: side(a.get),
       note: a.note ?? '', spare: !!a.spare };
@@ -530,7 +534,7 @@ function deal(c, s, a) {
     return;
   }
   const offer = s.offers.find((o) => o.id === a.id);
-  if (!offer) throw new Error('No such offer');
+  if (!offer) throw new RuleError('No such offer.');
   const declining = a.type === 'decline';
   if (a.player !== offer.to && !(declining && a.player === offer.from)) throw new Error('Not your offer');
   s.offers = s.offers.filter((o) => o !== offer);
@@ -547,11 +551,11 @@ function deal(c, s, a) {
 function checkDeal(s, o) {
   for (const [who, side] of [[o.from, o.give], [o.to, o.get]]) {
     const p = s.players[who];
-    if (!Number.isInteger(side.cash) || side.cash < 0 || p.cash < side.cash) throw new Error('Not enough cash');
-    if (!side.cards.every((id) => p.cards.some((k) => k.id === id))) throw new Error('Card not held');
+    if (!Number.isInteger(side.cash) || side.cash < 0 || p.cash < side.cash) throw new RuleError('Not enough cash.');
+    if (!side.cards.every((id) => p.cards.some((k) => k.id === id))) throw new RuleError('Card not held.');
   }
   if (o.spare && !(s.pending?.type === 'bump' && s.pending.targets.includes(offTurn(s, o.from, o.to)))) {
-    throw new Error('No bump to settle');
+    throw new RuleError('No bump to settle.');
   }
 }
 
@@ -583,7 +587,6 @@ function note(s, event, data) {
 /** What one player may see: no rival goals, deck order or random state. */
 export function viewFor(state, player) {
   const { rng, decks, ...s } = clone(state);
-  s.deckSizes = { invite: decks.invite.length, knowhow: decks.knowhow.length };
   if (s.winner === null) s.players.forEach((p, i) => {
     if (i !== player) p.goal = null;
   });

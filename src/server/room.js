@@ -2,7 +2,7 @@
 // A seat belongs to whoever holds its secret token. Tokens and rival goals are
 // never sent out: clients only ever see roomView().
 import content from '../content/careers.js';
-import { apply, createGame, isGoal, viewFor } from '../engine.js';
+import { RuleError, apply, createGame, isGoal, viewFor } from '../engine.js';
 
 const MAX_SEATS = 6;
 const MAX_OFFERS = 12;
@@ -122,8 +122,7 @@ function play(room, seat, msg) {
     // Fresh randomness each time, so past dice say nothing about future ones.
     room.game = apply(content, { ...room.game, rng: randomInt() }, action);
   } catch (e) {
-    fail(/^(Not enough cash|Card not held|No such offer|One side must|No bump to settle)/.test(e.message)
-      ? `${e.message}.` : "That isn't possible right now.");
+    fail(e instanceof RuleError ? e.message : "That isn't possible right now.");
   }
   if (action.type !== 'offer' && action.type !== 'decline') room.moves += 1;
 }
