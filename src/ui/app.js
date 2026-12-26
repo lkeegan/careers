@@ -116,6 +116,7 @@ async function receive(next) {
   if (board) render(); else startBoard();
   if (state.winner !== null) {
     if (before?.game?.winner == null) showWinner();
+    else if ($('win').open) renderWinActions();
   } else if (changed) showLanding(before, next);
 }
 
@@ -317,6 +318,18 @@ $('dialog').onclose = () => {
   if (room?.phase === 'game' && !animation && awaiting !== room.moves && !$('landing').open) showLanding(null, room);
 };
 
+// Only seated players can start again. If they have all gone, someone watching
+// takes over an empty seat to do it, so that the table never gets stuck.
+function renderWinActions() {
+  const watching = room.you === null;
+  $('win-actions').replaceChildren(watching && room.seats.some((seat) => seat.online)
+    ? h('p', { textContent: 'Waiting for a player to start a new game.' })
+    : button('Start new game', () => {
+      const sent = (!watching || link.send({ type: 'claim', seat: 0 })) && link.send({ type: 'again' });
+      $('win-error').textContent = sent ? '' : 'Not connected. Try again in a moment.';
+    }, 'primary'));
+}
+
 function showWinner() {
   const { players, winner } = state;
   for (const id of ['dialog', 'landing', 'zoom']) $(id).close();
@@ -337,12 +350,19 @@ function showWinner() {
   // Otherwise a stray Enter would send everyone back to the lobby.
   title.tabIndex = -1;
   title.autofocus = true;
-  dialog.replaceChildren(title, party, table, h('div', { className: 'landing-actions' },
-    room.you !== null && button('Play again with this group', () => link.send({ type: 'again' }), 'primary'),
-    button('Look at the board', () => dialog.close(), 'quiet')));
+  dialog.replaceChildren(title, party, table, h('div', { id: 'win-actions', className: 'landing-actions' }),
+    h('p', { id: 'win-error', className: 'error', role: 'alert' }));
+  renderWinActions();
   if (!dialog.open) dialog.showModal();
   const stop = celebrate(party, players, winner);
-  dialog.onclose = stop;
+  dialog.onkeydown = dialog.oncancel = (e) => {
+    if (e.type === 'cancel' || e.key === 'Escape') e.preventDefault();
+  };
+  // Only a new game ends the party. Browsers can still force a dialog to close.
+  dialog.onclose = () => {
+    stop();
+    if (room.phase === 'game') showWinner();
+  };
 }
 
 function render() {
@@ -362,8 +382,7 @@ function render() {
   write($('prompt'), prompt(p));
   const actions = mine ? legalActions(content, state) : [];
   $('actions').replaceChildren(...actions.map((a, i) =>
-    button(describeAction(content, state, a), () => act(a), actionColour(a, i === 0))),
-  ...(over ? [button('Show the winner', showWinner, 'primary')] : []));
+    button(describeAction(content, state, a), () => act(a), actionColour(a, i === 0))));
   $('offers').replaceChildren(...state.offers.map(offerCard));
   $('new').hidden = room.you === null || over;
   $('deal').hidden = $('quit').hidden = over || actor() === null;
@@ -485,7 +504,7 @@ $('new').onclick = () => {
 const link = connect({
   onRoom: receive,
   onError(message) {
-    $(room?.phase === 'game' ? 'message' : 'lobby-error').textContent = message;
+    $($('win').open ? 'win-error' : room?.phase === 'game' ? 'message' : 'lobby-error').textContent = message;
     if (room?.phase === 'lobby') renderLobby();
     else if (state && !animation) render();
   },
