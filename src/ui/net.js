@@ -15,7 +15,6 @@ export function connect({ onRoom, onError, onStatus }) {
   const url = new URL('/api/socket', document.querySelector('meta[name="worker"]').content || location.origin);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   let ws;
-  let closed = false;
   let retry = 0;
   let timer;
   let heard = 0;
@@ -26,7 +25,7 @@ export function connect({ onRoom, onError, onStatus }) {
     const mine = ws;
     ws.onopen = () => { heard = Date.now(); ws.send(JSON.stringify({ type: 'hello', token: seatToken() })); };
     ws.onmessage = ({ data }) => {
-      if (mine !== ws || closed) return;
+      if (mine !== ws) return;
       heard = Date.now();
       if (data === 'pong') return;
       const msg = JSON.parse(data);
@@ -35,20 +34,19 @@ export function connect({ onRoom, onError, onStatus }) {
       if (msg.type === 'room') onRoom(msg); else onError(msg.message);
     };
     ws.onclose = () => {
-      if (closed || mine !== ws) return;
+      if (mine !== ws) return;
       onStatus(false);
       timer = setTimeout(open, Math.min(10000, 500 * 2 ** retry++));
     };
   };
-  const beat = setInterval(() => {
+  setInterval(() => {
     if (ws.readyState !== WebSocket.OPEN) return;
-    if (Date.now() - heard > 50000) { ws.close(); onStatus(false); const old = ws; open(); old.onclose = null; } else ws.send('ping');
+    if (Date.now() - heard > 50000) { ws.close(); onStatus(false); open(); } else ws.send('ping');
   }, 20000);
   // Phones drop connections while locked, so check as soon as we are back.
-  const wake = () => {
-    if (document.visibilityState === 'visible' && ws.readyState !== WebSocket.OPEN && ws.readyState !== WebSocket.CONNECTING) { retry = 0; open(); }
-  };
-  document.addEventListener('visibilitychange', wake);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && ws.readyState > WebSocket.OPEN) { retry = 0; open(); }
+  });
   open();
 
   return {
@@ -57,6 +55,5 @@ export function connect({ onRoom, onError, onStatus }) {
       ws.send(JSON.stringify(msg));
       return true;
     },
-    close() { closed = true; clearTimeout(timer); clearInterval(beat); document.removeEventListener('visibilitychange', wake); ws.close(); },
   };
 }

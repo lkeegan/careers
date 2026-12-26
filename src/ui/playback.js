@@ -1,4 +1,5 @@
 import { boardSpot, placeTokens, turned } from './board.js';
+import { rotations, standUp } from './motion.js';
 
 // Opposite faces add to seven. Each pip occupies one cell of a 3×3 grid.
 const pips = [[5], [1, 9], [1, 5, 9], [1, 3, 7, 9], [1, 3, 5, 7, 9], [1, 3, 4, 6, 7, 9]];
@@ -57,20 +58,17 @@ async function runPawn(board, positions, active, steps, duration, signal) {
   signal.addEventListener('abort', cancel, { once: true });
   const extend = async (out) => {
     const options = { duration: 265, easing: 'ease-in-out', fill: 'both', direction: out ? 'normal' : 'reverse' };
-    const lift = animate(body, { transform: ['translateY(0)', 'translateY(-44px)'] }, options);
-    animate(legs, { transform: ['scaleY(0)', 'scaleY(1)'] }, options);
-    await lift.finished;
+    await standUp(animate, body, legs, options).finished;
   };
   const across = (pos) => turned(boardSpot(board.lay, pos)).x;
   let facing = across(steps[0].pos) < across(positions[player].pos) ? -1 : 1;
   try {
-    legs.style.scale = facing + ' 1';
+    legs.style.scale = `${facing} 1`;
     legs.removeAttribute('visibility');
     await extend(true);
     const cycle = Math.min(420, duration);
-    const stride = (node, angles, delay) => animate(node, {
-      transform: angles.map((angle) => `rotate(${angle}deg)`),
-    }, { duration: cycle, iterations: Infinity, delay });
+    const stride = (node, angles, delay) => animate(node, { transform: rotations(angles) },
+      { duration: cycle, iterations: Infinity, delay });
     pawn.querySelectorAll('.thigh').forEach((thigh, i) => {
       const delay = -i * cycle / 2;
       stride(thigh, [-54, -27, 6, 28, 36, 15, -24, -48, -54], delay);
@@ -81,8 +79,8 @@ async function runPawn(board, positions, active, steps, duration, signal) {
     for (const { pos } of steps) {
       if (signal.aborted || document.hidden) return;
       facing = Math.sign(across(pos) - across(positions[player].pos)) || facing;
-      legs.style.scale = String(facing) + ' 1';
-      body.style.rotate = (facing * 7) + 'deg';
+      legs.style.scale = `${facing} 1`;
+      body.style.rotate = `${facing * 7}deg`;
       const start = pawn.style.transform;
       positions[player].pos = pos;
       placeTokens(board, positions, active);

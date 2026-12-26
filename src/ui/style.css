@@ -1,6 +1,6 @@
 :root {
   --night: #131a33; --panel: #1d2748; --line: #35426f; --text: #f3ecdc; --soft: #b4bbd6;
-  --cash: #ffd765; --renown: #ff9d5c; --joy: #ff8999; --salary: #9db7ff; --bad: #e0708a; --card: #c8a8f0;
+  --cash: #ffd765; --renown: #ff9d5c; --joy: #ff8999; --salary: #9db7ff; --good: #94e5b0;
   --heart: #ff6257; --star: #ff9d5c;
   --invite: #f6c77c; --knowhow: #efa48c; --roll: #7ccb8b;
   color-scheme: dark;
@@ -76,10 +76,21 @@ body:has(#lobby:not([hidden])) { background: radial-gradient(ellipse at top, #34
   & #identity { font-size: 20px; }
 }
 #seats { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+#seats:empty { display: none; }
 #seats li { display: flex; align-items: center; gap: 12px; background: var(--panel); border-left: 5px solid var(--player); border-radius: 8px; padding: 10px 14px; }
-#seats small { color: var(--soft); margin-left: auto; font-size: 14px; }
-#seat-form { background: var(--panel); border-radius: 12px; padding: 18px; }
+#seats span { overflow-wrap: anywhere; }
+#seats small { color: var(--soft); margin-left: auto; font-size: 14px; white-space: nowrap; }
+#seats .present small { color: var(--good); }
+#seat-form { background: var(--panel); border-radius: 12px; padding: 18px; margin: 14px 0; }
 #seat-form button { margin-top: 10px; }
+#seat-form label { display: grid; grid-template-columns: 1fr auto; align-items: center; margin: 16px 0; color: var(--ink); font-weight: 600; }
+#seat-form .coin { --ink: #91cdf2; }
+#seat-form .renown { --ink: var(--renown); }
+#seat-form .joy { --ink: var(--joy); }
+.formula { display: flex; flex-wrap: wrap; gap: 4px 26px; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.formula span { color: var(--ink); }
+#seat-form .score { font-size: 20px; font-variant-numeric: tabular-nums; }
+#seat-form input { grid-column: 1 / -1; width: 100%; padding: 0; margin: 0; height: 30px; accent-color: var(--ink); cursor: pointer; }
 #status { margin: 0 0 10px; color: var(--cash); }
 #status:empty { display: none; }
 .offer { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-top: 10px; }
@@ -90,11 +101,9 @@ body:has(#lobby:not([hidden])) { background: radial-gradient(ellipse at top, #34
 #game { display: grid; grid-template-columns: minmax(0, 1fr) 360px; height: 100dvh; }
 #table { container-type: inline-size; position: relative; align-self: center; justify-self: center; aspect-ratio: 1; width: 100%; max-width: 100dvh; }
 #turn-board { position: absolute; z-index: 1; top: 4px; left: 4px; width: 38px; height: 38px; padding: 0; border-radius: 50%; font-size: 22px; line-height: 1; box-shadow: 0 2px 8px #0008; }
-#board svg { display: block; width: 100%; height: auto; }
 #centre { margin-bottom: 14px; }
 #turn { overflow-wrap: anywhere; font-size: 25px; }
-#dice { display: flex; gap: 8px; margin: 10px 0; }
-#dice { --size: 40px; }
+#dice { --size: 40px; display: flex; gap: 8px; margin: 10px 0; }
 .die {
   display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr);
   width: var(--size); height: var(--size); padding: calc(var(--size) * .12);
@@ -111,12 +120,13 @@ body:has(#lobby:not([hidden])) { background: radial-gradient(ellipse at top, #34
 }
 .cube { position: relative; width: var(--size); height: var(--size); transform-style: preserve-3d; }
 .cube .die { position: absolute; inset: 0; border-radius: 9%; backface-visibility: hidden; box-shadow: inset 0 0 0 2px #c9bda8; }
+#last-move { margin: 0 0 10px; color: var(--soft); font-size: 14px; }
 #space-text { margin: 6px 0 0; color: var(--soft); font-size: 15px; }
 
 aside { overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 12px; }
 #choices, .player, details { background: var(--panel); border-radius: 12px; padding: 14px; }
 #prompt { margin: 0 0 10px; }
-#prompt:empty, #message:empty { display: none; }
+#prompt:empty, #message:empty, #last-move:empty { display: none; }
 #actions { display: grid; gap: 8px; }
 .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 #players { display: grid; gap: 10px; }
@@ -132,6 +142,8 @@ aside { overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padd
 .facts { margin: 8px 0 0; font-size: 14px; color: var(--soft); }
 .cards { list-style: none; display: flex; flex-wrap: wrap; gap: 5px; padding: 0; margin: 8px 0 0; }
 .cards li { font-size: 13px; padding: 2px 8px; border-radius: 6px; color: #152d42; }
+.cards .invite { background: var(--invite); }
+.cards .knowhow { background: var(--knowhow); }
 
 #log { padding-left: 18px; margin: 8px 0 0; font-size: 14px; color: var(--soft); }
 
@@ -143,7 +155,13 @@ dialog label input:not([type=checkbox]) { width: 60%; min-width: 0; }
 dialog fieldset { border: 1px solid var(--line); border-radius: 10px; margin: 12px 0; }
 dialog button { margin: 8px 8px 0 0; }
 
-@media (max-width: 900px) { #game { grid-template-columns: minmax(0, 1fr); height: auto; } #turn-board { position: static; margin: 5px; } #table { max-width: none; } aside { overflow: visible; } #choices { order: -1; } }
+@media (max-width: 900px) {
+  #game { grid-template-columns: minmax(0, 1fr); height: auto; }
+  #turn-board { position: static; margin: 5px; }
+  #table { max-width: none; }
+  aside { overflow: visible; }
+  #choices { order: -1; }
+}
 @media (min-width: 600px) and (max-width: 900px) {
   aside { display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
   aside > :not(#me, #choices) { grid-column: 1 / -1; }
@@ -151,32 +169,13 @@ dialog button { margin: 8px 8px 0 0; }
   #players { grid-template-columns: 1fr 1fr; }
 }
 
-#board { aspect-ratio: 1; }
 #board text, #landing text, #zoom text { text-anchor: middle; font-family: 'Arial Narrow', 'Liberation Sans', Arial, sans-serif; }
-#board svg { background: #37271b; user-select: none; box-shadow: 0 0 24px #0005; }
+#board { aspect-ratio: 1; }
+#board svg { display: block; width: 100%; height: auto; background: #37271b; user-select: none; box-shadow: 0 0 24px #0005; }
 .space { cursor: pointer; }
 .space:hover > :first-child, .space:focus-visible > :first-child { fill: #fff8a2; stroke: #992e14; stroke-width: 6; }
-.cards .invite { background: var(--invite); }
-.cards .knowhow { background: var(--knowhow); }
 .token { filter: drop-shadow(3px 5px 3px #0007); }
 .token.active .pawn-body { stroke: white; stroke-width: 6; }
-#last-move { margin: 0 0 10px; color: var(--soft); font-size: 14px; }
-#last-move:empty { display: none; }
-#seats .present small { color: #94e5b0; }
-#seat-form { margin: 14px 0; }
-#seats:empty { display: none; }
-#seats span { overflow-wrap: anywhere; }
-#seats small { white-space: nowrap; }
-
-#seat-form label { display: grid; grid-template-columns: 1fr auto; align-items: center; margin: 16px 0; color: var(--ink); font-weight: 600; }
-#seat-form .coin { --ink: #91cdf2; }
-#seat-form .renown { --ink: var(--renown); }
-#seat-form .joy { --ink: var(--joy); }
-.formula { display: flex; flex-wrap: wrap; gap: 4px 26px; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.formula span { color: var(--ink); }
-#seat-form .score { font-size: 20px; font-variant-numeric: tabular-nums; }
-#seat-form input { grid-column: 1 / -1; width: 100%; padding: 0; margin: 0; height: 30px; accent-color: var(--ink); cursor: pointer; }
-
 #zoom { width: 100%; height: 100%; max-width: none; max-height: none; padding: 0; border: 0; border-radius: 0; background: none; overflow: hidden; outline: 0; cursor: zoom-out; }
 #zoom[open] { display: grid; place-items: center; }
 #zoom::backdrop { background: none; }
@@ -205,4 +204,4 @@ html:has(#zoom[open]) { overflow: hidden; }
 #win tbody th { text-align: left; overflow-wrap: anywhere; }
 #win td { white-space: nowrap; }
 @media (max-width: 480px) { #win { padding: 16px 12px; } #win table { font-size: 13px; } }
-#win .met { color: #94e5b0; font-weight: 700; }
+#win .met { color: var(--good); font-weight: 700; }

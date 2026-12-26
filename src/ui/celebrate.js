@@ -1,4 +1,5 @@
 import { COLOURS, el, group, ink, limb, pawn } from './board.js';
+import { reducedMotion, rotations, standUp } from './motion.js';
 
 const WIDTH = 640, HEIGHT = 380, FLOOR = 350, FEET = 41;
 const PODIUM = 48;
@@ -34,7 +35,6 @@ function figure(player, i, x, y, scale) {
     all: (part) => [...token.querySelectorAll('.' + part)] };
 }
 
-const turnBy = (angles) => angles.map((angle) => `rotate(${angle}deg)`);
 /** Jump, lean and squash, pivoting on the feet. */
 const pose = ([y, lean, wide, tall]) =>
   `translate(0px, ${y + FEET}px) rotate(${lean}deg) scale(${wide}, ${tall}) translate(0px, ${-FEET}px)`;
@@ -42,16 +42,15 @@ const pose = ([y, lean, wide, tall]) =>
 function dance(f, animate) {
   const grow = { duration: GROW, delay: 500, easing: 'cubic-bezier(.3, 1.5, .6, 1)', fill: 'both' };
   f.legs.removeAttribute('visibility');
-  animate(f.legs, { transform: ['scaleY(0)', 'scaleY(1)'] }, grow);
-  animate(f.body, { transform: ['translateY(0)', 'translateY(-44px)'] }, grow);
+  standUp(animate, f.body, f.legs, grow);
   for (const node of f.all('arm')) animate(node, { transform: ['scale(0)', 'scale(1)'] }, { ...grow, delay: 500 + GROW });
   // Throw the arms up as they grow, then wave them.
   for (const node of f.all('upper')) {
-    animate(node, { transform: turnBy([20, 145]) }, { duration: GROW, delay: 500 + GROW, easing: 'ease-out', fill: 'both' });
-    animate(node, { transform: turnBy([145, 118, 145, 168, 145]) }, { duration: 420, delay: PARTY, iterations: Infinity });
+    animate(node, { transform: rotations([20, 145]) }, { duration: GROW, delay: 500 + GROW, easing: 'ease-out', fill: 'both' });
+    animate(node, { transform: rotations([145, 118, 145, 168, 145]) }, { duration: 420, delay: PARTY, iterations: Infinity });
   }
   for (const node of f.all('fore')) {
-    animate(node, { transform: turnBy([15, 40, 15, -20, 15]) }, { duration: 420, delay: PARTY, iterations: Infinity });
+    animate(node, { transform: rotations([15, 40, 15, -20, 15]) }, { duration: 420, delay: PARTY, iterations: Infinity });
   }
 
   // Two star jumps, a backflip, then four kicks.
@@ -69,9 +68,9 @@ function dance(f, animate) {
   f.all('thigh').forEach((thigh, i) => {
     const out = i ? -1 : 1;
     const kicks = i ? [0, 58, 0, 58] : [58, 0, 58, 0];
-    animate(thigh, { offset, transform: turnBy([0, 38, 0, 38, 0, 0, 62, 0, 0, ...kicks, 0].map((a) => a * out)) }, party);
+    animate(thigh, { offset, transform: rotations([0, 38, 0, 38, 0, 0, 62, 0, 0, ...kicks, 0].map((a) => a * out)) }, party);
     animate(thigh.querySelector('.shin'), { offset, transform:
-      turnBy([0, -8, 0, -8, 0, 0, -95, 0, 0, ...kicks.map((a) => -a / 3), 0].map((a) => a * out)) }, party);
+      rotations([0, -8, 0, -8, 0, 0, -95, 0, 0, ...kicks.map((a) => -a / 3), 0].map((a) => a * out)) }, party);
   });
 }
 
@@ -80,8 +79,8 @@ function applaud(f, i, facing, animate) {
   for (const node of f.all('arm')) animate(node, { transform: ['scale(0)', 'scale(1)'] }, grow);
   // Slightly different speeds, like a real crowd.
   const clap = { duration: 290 + i * 23, iterations: Infinity, easing: 'ease-in-out' };
-  for (const node of f.all('upper')) animate(node, { transform: turnBy([42, 25, 42]) }, clap);
-  for (const node of f.all('fore')) animate(node, { transform: turnBy([-178, -137, -178]) }, clap);
+  for (const node of f.all('upper')) animate(node, { transform: rotations([42, 25, 42]) }, clap);
+  for (const node of f.all('fore')) animate(node, { transform: rotations([-178, -137, -178]) }, clap);
   animate(f.hop, { offset: [0, .2, .4, .6, .7, .8, 1], transform: [
     [0, 0, 1, 1], [0, facing * 5, 1, 1], [0, facing * 1, 1, 1], [0, facing * 5, 1.05, .93],
     [-14, facing * 4, .98, 1.04], [0, facing * 3, 1.05, .93], [0, 0, 1, 1]].map(pose) },
@@ -126,7 +125,7 @@ function rain(canvas) {
 
 /** Fill a container with the winner's party. Returns a function that ends it. */
 export function celebrate(container, players, winner) {
-  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const calm = reducedMotion();
   const animations = [];
   const animate = (node, frames, options) => {
     const animation = node.animate(frames, options);
@@ -144,7 +143,7 @@ export function celebrate(container, players, winner) {
   svg.append(el('rect', { y: FLOOR - 22, width: WIDTH, height: HEIGHT, fill: '#a83213' }),
     el('rect', { y: FLOOR - 26, width: WIDTH, height: 6, fill: '#f1e1c5' }),
     el('path', { d: `M${middle - 78} ${FLOOR}V${FLOOR - PODIUM}H${middle + 78}V${FLOOR}Z`, fill: '#ffcf21', stroke: ink, 'stroke-width': 4 }),
-    el('text', { x: middle, y: FLOOR - 11, 'font-size': 36, 'font-weight': 900, 'text-anchor': 'middle', fill: ink }, '1'));
+    el('text', { x: middle, y: FLOOR - 11, 'font-size': 36, 'font-weight': 900, fill: ink }, '1'));
 
   const others = players.map((_, i) => i).filter((i) => i !== winner);
   others.forEach((i, k) => {

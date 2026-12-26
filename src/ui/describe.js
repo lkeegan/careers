@@ -47,7 +47,7 @@ export function describeSpace(c, space) {
     const path = c.paths[space.entrance];
     if (space.entrance === c.academy.path) return 'Pay £500 tuition. Graduate for a degree and a £2,000 salary increase. Graduates roll again here.';
     const degree = path.degrees === 'any' ? 'any degree' : path.degrees && `a ${path.degrees.map((d) => DEGREES[d]).join(' or ')} degree`;
-    const ways = [`${money(path.fee)}`, degree, space.entrance !== c.academy.path && 'having finished it before'].filter(Boolean);
+    const ways = [money(path.fee), degree, 'having finished it before'].filter(Boolean);
     return `Way in to ${path.name}. You need ${ways.join(', or ')}.`;
   }
   return space.effects.map(describeEffect).join('. ') + '.';
@@ -98,7 +98,7 @@ export function describeLog(c, s, l) {
   const who = s.players[l.player]?.name;
   switch (l.event) {
     case 'land': return `${who} landed on ${l.name}`;
-    case 'roll': return `${s.players[l.player].name} rolled ${l.dice.join(' + ')}`;
+    case 'roll': return `${who} rolled ${l.dice.join(' + ')}`;
     case 'gain': {
       if (!l.amount) return null;
       const n = amountOf(l.what, Math.abs(l.amount));

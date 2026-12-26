@@ -1,4 +1,5 @@
 import { drawings } from './illustrations.js';
+import { reducedMotion } from './motion.js';
 import { withSymbols } from './symbols.js';
 
 export const COLOURS = ['#ff8a5c', '#5cc8ff', '#b7e36a', '#e79bff', '#ffd84d', '#6fe0c0'];
@@ -196,12 +197,12 @@ function arrows(svg, ring, lane, id) {
   const target = ring[lane.exit];
   const dx = target.x - last.x, dy = target.y - last.y;
   // The graduation arrow sits diagonally above the printed Food Bills heading.
-  const arrow = id === 'university' ? group(305, 1295, 135)
-    : group(last.x + dx * .45, last.y + dy * .45, Math.atan2(dy, dx) * 180 / Math.PI);
-  if (id !== 'university') arrow.setAttribute('transform', arrow.getAttribute('transform') + ' scale(.7)');
+  const graduation = id === 'university';
+  const arrow = el('g', { transform: graduation ? 'translate(305 1295) rotate(135)'
+    : `translate(${last.x + dx * .45} ${last.y + dy * .45}) rotate(${Math.atan2(dy, dx) * 180 / Math.PI}) scale(.7)` });
   arrow.append(el('path', { d: 'M-48 -22H29V-34L67 0 29 34V22H-48Z', fill: '#ebae8c', stroke: ink, 'stroke-width': 3 }));
   const label = group(-4, 0, dx < 0 ? 180 : 0);
-  printLines(label, id === 'university' ? ['SALARY', '+ £2,000'] : ['COLLECT', 'EXPERIENCE'], (j) => -8 + 17 * j, 15, 76);
+  printLines(label, graduation ? ['SALARY', '+ £2,000'] : ['COLLECT', 'EXPERIENCE'], (j) => -8 + 17 * j, 15, 76);
   arrow.append(label);
   svg.append(entry, arrow);
 }
@@ -244,7 +245,7 @@ function showTurn({ svg, tokens }, angle) {
 export function turnBoard(board) {
   cancelAnimationFrame(frame);
   turn += 90;
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return showTurn(board, turn);
+  if (reducedMotion()) return showTurn(board, turn);
   // Give the board its own layer while it turns, so that it is not redrawn each time.
   const { style } = board.svg;
   style.willChange = 'transform';

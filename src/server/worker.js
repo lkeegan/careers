@@ -43,7 +43,6 @@ export class Room extends DurableObject {
       let msg;
       try { msg = JSON.parse(raw); } catch { throw new RoomError('Unreadable message.'); }
       if (!msg || typeof msg !== 'object') throw new RoomError('Unreadable message.');
-      if (!this.room) throw new RoomError('This room has closed.');
       if (msg.type === 'hello') {
         if (typeof msg.token !== 'string' || !/^[\w-]{20,64}$/.test(msg.token)) throw new RoomError('Bad sign-in.');
         ws.serializeAttachment({ token: msg.token });
@@ -80,7 +79,6 @@ export class Room extends DurableObject {
   online(leaving) { return new Set(this.signedIn(leaving).map((x) => x.token)); }
 
   broadcast(leaving) {
-    if (!this.room) return;
     const online = this.online(leaving);
     for (const { ws, token } of this.signedIn(leaving)) {
       try { ws.send(JSON.stringify(roomView(this.room, token, online))); } catch { /* closing */ }

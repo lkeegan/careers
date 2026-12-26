@@ -1,6 +1,6 @@
 import { squarePreview, turn, turned } from './board.js';
+import { reducedMotion } from './motion.js';
 
-const still = matchMedia('(prefers-reduced-motion: reduce)');
 /** Take the shorter way round. */
 const shortest = (angle) => ((angle + 180) % 360 + 360) % 360 - 180;
 
@@ -24,7 +24,7 @@ export function zoomSquare(dialog, content, board, { pos, spot, angle }, label) 
   const to = square.getBoundingClientRect();
   const dx = from.left + (start.x - x) * scale - (to.left + to.width / 2);
   const dy = from.top + (start.y - y) * scale - (to.top + to.height / 2);
-  const options = { duration: still.matches ? 0 : 420, easing: 'cubic-bezier(.3, 0, .2, 1)', fill: 'both' };
+  const options = { duration: reducedMotion() ? 0 : 420, easing: 'cubic-bezier(.3, 0, .2, 1)', fill: 'both' };
   const animations = [
     square.animate({ transform: [
       `translate(${dx}px, ${dy}px) rotate(${shortest(angle + turn)}deg) scale(${face.width * scale / to.width})`,

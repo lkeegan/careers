@@ -1,14 +1,16 @@
 import content from '../content/careers.js';
-import { apply, entryRoute, GOAL_POINTS, legalActions } from '../engine.js';
+import { apply, entryRoute, GOAL_POINTS, legalActions, offTurn } from '../engine.js';
 import { COLOURS, drawBoard, placeTokens, squarePreview, turnBoard } from './board.js';
 import { DEGREES, describeAction, describeCard, describeLog, describeSpace, landingResults, money } from './describe.js';
 import { celebrate } from './celebrate.js';
 import { balanceFormula } from './formula.js';
+import { reducedMotion } from './motion.js';
 import { playMove, showDice } from './playback.js';
 import { connect } from './net.js';
 import { withSymbols } from './symbols.js';
 import { zoomSquare } from './zoom.js';
 
+const OFFLINE = 'Not connected. Try again in a moment.';
 const $ = (id) => document.getElementById(id);
 /** Set an element's text, colouring its hearts and stars. */
 const write = (node, text) => node.replaceChildren(...withSymbols(text, (symbol, kind) =>
@@ -31,6 +33,13 @@ const show = (id) => { for (const page of ['lobby', 'game']) $(page).hidden = pa
 function openDialog(title, ...body) {
   $('dialog').replaceChildren(h('h2', { textContent: title }), ...body);
   if (!$('dialog').open) $('dialog').showModal();
+}
+const closeDialogs = () => { for (const id of ['dialog', 'landing', 'zoom', 'win']) $(id).close(); };
+/** Stop Escape and the back gesture closing a dialog that needs an answer. */
+function holdOpen(dialog, held = true) {
+  dialog.onkeydown = dialog.oncancel = (e) => {
+    if (held && (e.type === 'cancel' || e.key === 'Escape')) e.preventDefault();
+  };
 }
 const closeButton = (text = 'Cancel') => button(text, () => $('dialog').close());
 
@@ -79,10 +88,7 @@ async function receive(next) {
     stopAnimation();
     state = board = null;
     if (room.you !== null) $('name').value = '';
-    $('dialog').close();
-    $('landing').close();
-    $('zoom').close();
-    $('win').close();
+    closeDialogs();
     show('lobby');
     // Keep in-progress edits when another player connects or changes readiness.
     if (before?.phase !== 'lobby' || before.you !== room.you ||
@@ -100,7 +106,7 @@ async function receive(next) {
     if (before?.game?.pending) $('landing').close();
   }
   if (board && next.moves === before.moves + 1 && next.game.playback?.length &&
-      !document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      !document.hidden && !reducedMotion()) {
     const controller = new AbortController();
     animation = controller;
     lockChoices(true);
@@ -162,9 +168,8 @@ function renderLobby() {
   $('join').disabled = !connected;
   $('seats').replaceChildren(...room.seats.map((seat, i) => {
     const status = !seat.online ? 'Offline' : seat.ready ? 'Ready' : 'Choosing formula';
-    const label = [seat.name, seat === mine && 'you'].filter(Boolean).join(' · ');
     const item = h('li', { className: seat.online ? 'present' : '' },
-      h('span', { textContent: label }), h('small', { textContent: status }),
+      h('span', { textContent: seat.name + (seat === mine ? ' · you' : '') }), h('small', { textContent: status }),
       mine && !seat.online && button('Remove', () => link.send({ type: 'release', seat: i }), 'quiet'));
     item.style.setProperty('--player', COLOURS[i]);
     return item;
@@ -193,9 +198,6 @@ $('lobby-start').onclick = () => link.send({ type: 'start' });
 $('lobby-leave').onclick = () => link.send({ type: 'leave' });
 
 // ---------- game ----------
-
-/** The seat this screen may act for right now, or null. */
-const actor = () => room.you;
 
 function startBoard() {
   show('game');
@@ -235,7 +237,7 @@ function sendAction(action, moves) {
   if (link.send({ type: 'act', action, moves })) {
     awaiting = room.moves;
     for (const b of document.querySelectorAll('#actions button, #offers button, #landing button')) b.disabled = true;
-  } else $('message').textContent = 'Not connected. Try again in a moment.';
+  } else $('message').textContent = OFFLINE;
 }
 
 /** Buttons that use a card match that card. Buttons that roll the dice are green. */
@@ -250,11 +252,8 @@ const spaceOf = (p) => (p.pos.path ? content.paths[p.pos.path].spaces[p.pos.step
 
 function showSpace(space) {
   const career = Object.values(content.paths).find((path) => path.spaces.includes(space));
-  $('space-name').textContent = career
-    ? `${career.name} · ${space.name}`
-    : space.name;
-  write($('space-text'), describeSpace(content, space) + (career
-    ? ` Exit onto ${content.ring[career.exit].name}.` : ''));
+  $('space-name').textContent = (career ? `${career.name} · ` : '') + space.name;
+  write($('space-text'), describeSpace(content, space) + (career ? ` Exit onto ${content.ring[career.exit].name}.` : ''));
 }
 
 const PROMPTS = {
@@ -266,7 +265,7 @@ const PROMPTS = {
 function prompt(p) {
   if (state.winner !== null) return '';
   if (room.you === null) return 'You are watching.';
-  if (actor() !== state.active) {
+  if (room.you !== state.active) {
     return state.pending?.type === 'bump' && state.pending.targets.includes(room.you)
       ? `${p.name} landed on you! Offer them a deal to stay where you are.` : `Waiting for ${p.name}.`;
   }
@@ -311,9 +310,7 @@ function showLanding(before, next) {
   if (['bump', 'pay'].includes(pending?.type)) {
     choices.append(button('Make a deal', () => { dialog.close(); $('deal').click(); }));
   }
-  dialog.onkeydown = dialog.oncancel = (e) => {
-    if (pending && (e.type === 'cancel' || e.key === 'Escape')) e.preventDefault();
-  };
+  holdOpen(dialog, !!pending);
 
   const heading = pos.path ? content.paths[pos.path].name : 'You landed on';
   dialog.replaceChildren(
@@ -344,13 +341,13 @@ function renderWinActions() {
     ? h('p', { textContent: 'Waiting for a player to start a new game.' })
     : button('Start new game', () => {
       const sent = (!watching || link.send({ type: 'claim', seat: 0 })) && link.send({ type: 'again' });
-      $('win-error').textContent = sent ? '' : 'Not connected. Try again in a moment.';
+      $('win-error').textContent = sent ? '' : OFFLINE;
     }, 'primary'));
 }
 
 function showWinner() {
   const { players, winner } = state;
-  for (const id of ['dialog', 'landing', 'zoom']) $(id).close();
+  closeDialogs();
   const party = h('div', { className: 'party' });
   const cell = (value, target, shown = String) =>
     h('td', { className: value >= target ? 'met' : '', textContent: `${shown(value)}/${shown(target)}` });
@@ -371,11 +368,9 @@ function showWinner() {
   dialog.replaceChildren(title, party, table, h('div', { id: 'win-actions', className: 'landing-actions' }),
     h('p', { id: 'win-error', className: 'error', role: 'alert' }));
   renderWinActions();
-  if (!dialog.open) dialog.showModal();
+  dialog.showModal();
   const stop = celebrate(party, players, winner);
-  dialog.onkeydown = dialog.oncancel = (e) => {
-    if (e.type === 'cancel' || e.key === 'Escape') e.preventDefault();
-  };
+  holdOpen(dialog);
   // Only a new game ends the party. Browsers can still force a dialog to close.
   dialog.onclose = () => {
     stop();
@@ -386,7 +381,7 @@ function showWinner() {
 function render() {
   const p = state.players[state.active];
   const over = state.winner !== null;
-  const mine = actor() === state.active;
+  const mine = room.you === state.active;
   placeTokens(board, state.players, state.active);
   showSpace(spaceOf(p));
   const last = state.log.findLast((l) => l.event === 'land');
@@ -402,8 +397,7 @@ function render() {
   $('actions').replaceChildren(...actions.map((a, i) =>
     button(describeAction(content, state, a), () => act(a), actionColour(a, i === 0))));
   $('offers').replaceChildren(...state.offers.map(offerCard));
-  $('new').hidden = room.you === null || over;
-  $('deal').hidden = $('quit').hidden = over || actor() === null;
+  for (const id of ['deal', 'quit', 'new']) $(id).hidden = over || room.you === null;
 
   // Your own card has a fixed place. The others follow in turn order after you.
   const cards = state.players.map(playerCard);
@@ -416,7 +410,8 @@ function render() {
 }
 
 function playerCard(p, i) {
-  const goal = room.you === i ? p.goal : null;
+  const you = room.you === i;
+  const goal = you ? p.goal : null;
   const stat = (label, value, kind, target) => h('div', { className: `stat ${kind}` },
     h('b', { textContent: target == null ? value : `${value}/${target}` }),
     h('span', { textContent: label }));
@@ -425,17 +420,16 @@ function playerCard(p, i) {
     spaceOf(p).name,
     p.degree && `${DEGREES[p.degree]} degree`, ...done, p.skip > 0 && 'misses next turn',
   ].filter(Boolean);
-  const seat = room?.seats[i];
   const card = h('section', { className: `player${i === state.active ? ' active' : ''}` },
-    h('h3', { textContent: `${p.name}${room?.you === i ? ' (you)' : ''}` }),
+    h('h3', { textContent: `${p.name}${you ? ' (you)' : ''}` }),
     h('div', { className: goal ? 'stats with-targets' : 'stats' },
       stat('Cash', money(p.cash), 'cash', goal && money(goal.coin * 1000)),
       stat('Fame ★', p.renown, 'renown', goal?.renown),
       stat('Happiness ♥', p.joy, 'joy', goal?.joy),
       stat('Salary', money(p.salary), 'salary')),
-    facts.length > 0 && h('p', { className: 'facts', textContent: facts.join(' · ') }),
+    h('p', { className: 'facts', textContent: facts.join(' · ') }),
     p.cards.length > 0 && h('ul', { className: 'cards' }, ...p.cards.map((k) => h('li', { className: k.deck, textContent: describeCard(content, k) }))),
-    seat && seatNote(seat, i));
+    seatNote(room.seats[i], i));
   card.style.setProperty('--player', COLOURS[i]);
   return card;
 }
@@ -450,12 +444,12 @@ function seatNote(seat, i) {
 
 function sideText(index, side) {
   const cards = side.cards.map((id) => state.players[index].cards.find((k) => k.id === id)).filter(Boolean).map((k) => describeCard(content, k));
-  return [side.cash ? `${money(side.cash)}` : null, ...cards].filter(Boolean).join(', ') || 'nothing';
+  return [side.cash && money(side.cash), ...cards].filter(Boolean).join(', ') || 'nothing';
 }
 
 function offerCard(o) {
   const [from, to] = [state.players[o.from].name, state.players[o.to].name];
-  const stays = state.players[o.from === state.active ? o.to : o.from].name;
+  const stays = state.players[offTurn(state, o.from, o.to)].name;
   const lines = [`${from} gives ${sideText(o.from, o.give)}.`, `${to} gives ${sideText(o.to, o.get)}.`,
     o.spare && `${stays} stays put.`, o.note && `Promise: “${o.note}”`].filter(Boolean);
   return h('div', { className: 'offer' }, h('b', { textContent: `${from} offers ${to} a deal` }),
@@ -465,7 +459,7 @@ function offerCard(o) {
 }
 
 $('deal').onclick = () => {
-  const me = actor();
+  const me = room.you;
   const others = state.players.map((p, i) => ({ p, i })).filter(({ i }) => i !== me && (me === state.active || i === state.active));
   const who = h('select', {}, ...others.map(({ p, i }) => h('option', { value: i, textContent: p.name })));
   const body = h('div');
@@ -482,7 +476,7 @@ $('deal').onclick = () => {
     const mine = side(me);
     const theirs = side(other);
     const terms = h('input', { maxLength: 80, placeholder: 'e.g. pays back 2,000 next Payday' });
-    const waiting = me === state.active ? other : me; // whichever of the two isn't on turn
+    const waiting = offTurn(state, me, other);
     const canSpare = state.pending?.type === 'bump' && state.pending.targets.includes(waiting);
     const spare = h('input', { type: 'checkbox', checked: canSpare });
     const error = h('p', { className: 'error' });
@@ -506,7 +500,7 @@ $('deal').onclick = () => {
 $('turn-board').onclick = () => turnBoard(board);
 
 $('quit').onclick = () => {
-  const me = actor();
+  const me = room.you;
   openDialog('Declare bankruptcy?',
     h('p', { textContent: `${state.players[me].name} loses everything except their secret goal and starts again at Payday.` }),
     button('Go bankrupt', () => { $('dialog').close(); act({ type: 'bankrupt', player: me }); }, 'primary'), closeButton());

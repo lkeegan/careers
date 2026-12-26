@@ -69,6 +69,9 @@ const fresh = (c) => ({
 const cornerAt = (c, corner) => c.ring.findIndex((x) => x.corner === corner);
 const entranceAt = (c, path) => c.ring.findIndex((x) => x.entrance === path);
 const inPath = (p) => p.pos.path !== undefined;
+const held = (p, ids) => p.cards.filter((k) => ids.includes(k.id));
+/** Whichever of two players is not on turn. */
+export const offTurn = (s, a, b) => (a === s.active ? b : a);
 const samePos = (a, b) => a.ring === b.ring && a.path === b.path && a.step === b.step;
 const ringSpace = (c, p) => (inPath(p) ? null : c.ring[p.pos.ring]);
 const isHealer = (c, p) => p.degree !== null && p.degree === c.academy.healer;
@@ -155,13 +158,17 @@ export function legalActions(c, s) {
   return actions;
 }
 
+/** Do something up to `max` times, or not at all. */
+const upTo = (max, type) =>
+  [...Array.from({ length: max }, (_, i) => ({ type, count: i + 1 })), { type: 'pass' }];
+
 function pendingActions(c, s, p) {
   const q = s.pending;
   switch (q.type) {
     case 'bump':
       return [{ type: 'bump', target: q.targets[0] }, { type: 'spare', target: q.targets[0] }];
     case 'invite':
-      return [...inviteActions(c, p, p.cards.filter((k) => q.cards.includes(k.id))), { type: 'pass' }];
+      return [...inviteActions(c, p, held(p, q.cards)), { type: 'pass' }];
     case 'degree':
       return q.options.map((degree) => ({ type: 'degree', degree }));
     case 'stay':
@@ -171,16 +178,10 @@ function pendingActions(c, s, p) {
     case 'shop':
       return [...q.tiers.flatMap((t, tier) => (p.cash >= t.cost ? [{ type: 'buy', tier }] : [])),
         { type: 'pass' }];
-    case 'gamble': {
-      const max = Math.min(q.limit ?? Infinity, Math.floor(p.cash / q.cost));
-      return [...Array.from({ length: max }, (_, i) => ({ type: 'gamble', count: i + 1 })),
-        { type: 'pass' }];
-    }
-    case 'splurge': { // spend as much as you like, up to a share of salary
-      const max = Math.floor(Math.min(p.cash, p.salary * q.share) / q.per);
-      return [...Array.from({ length: max }, (_, i) => ({ type: 'spend', count: i + 1 })),
-        { type: 'pass' }];
-    }
+    case 'gamble':
+      return upTo(Math.min(q.limit ?? Infinity, Math.floor(p.cash / q.cost)), 'gamble');
+    case 'splurge': // spend as much as you like, up to a share of salary
+      return upTo(Math.floor(Math.min(p.cash, p.salary * q.share) / q.per), 'spend');
     case 'payOr':
       return [...(p.cash >= q.amount ? [{ type: 'pay' }] : []), { type: 'refuse' }];
     default: throw new Error(`Unknown choice ${q.type}`);
@@ -220,7 +221,7 @@ function takeTurn(c, s, action) {
     case 'bankrupt': bankrupt(c, s, s.active); return;
     case 'roll': case 'payAndRoll': {
       if (action.type === 'payAndRoll') payRelease(c, s, p);
-      if (inPath(p)) { move(c, s, rollDice(s, 1)[0]); break; }
+      if (inPath(p)) { move(c, s, rollOne(s)); break; }
       const [a, b] = rollDice(s, 2);
       const total = a + b;
       const stuck = action.type === 'roll' && (
@@ -242,7 +243,7 @@ function takeTurn(c, s, action) {
       p.arrival = null;
       p.pos = { path, step: -1 };
       if (action.steps) spendKnowhow(s, p, action.steps);
-      move(c, s, action.steps ?? rollDice(s, 1)[0]);
+      move(c, s, action.steps ?? rollOne(s));
       break;
     }
     case 'invite': useInvite(c, s, action); break;
@@ -276,8 +277,8 @@ function resolvePending(c, s, action) {
     }
     case 'gamble':
       p.cash -= q.cost * action.count;
-      if (q.sharedRoll) gain(s, p, q.gives, action.count * q.perPip * rollDice(s, 1)[0]);
-      else for (let i = 0; i < action.count; i++) gain(s, p, q.gives, q.perPip * rollDice(s, 1)[0]);
+      if (q.sharedRoll) gain(s, p, q.gives, action.count * q.perPip * rollOne(s));
+      else for (let i = 0; i < action.count; i++) gain(s, p, q.gives, q.perPip * rollOne(s));
       break;
     case 'bankrupt': bankrupt(c, s, s.active); return;
     case 'spend':
@@ -295,14 +296,21 @@ function dropBumpTarget(s, q, target) {
   if (targets.length) s.queue.unshift({ type: 'bump', targets });
 }
 
+/** Settle one player's part of a pending bump, then carry on with the turn. */
+function settleBump(c, s, target) {
+  const q = s.pending;
+  s.pending = null;
+  dropBumpTarget(s, q, target);
+  run(c, s);
+}
+
 /** Work through queued steps until one needs a decision, then finish the turn. */
 function run(c, s) {
+  const p = s.players[s.active];
   while (s.queue.length) {
     const q = s.queue.shift();
     if (q.type === 'effect') { effect(c, s, q.effect); continue; }
-    if (q.type === 'invite' &&
-        !inviteActions(c, s.players[s.active],
-          s.players[s.active].cards.filter((k) => q.cards.includes(k.id))).length) continue;
+    if (q.type === 'invite' && !inviteActions(c, p, held(p, q.cards)).length) continue;
     s.pending = q;
     return;
   }
@@ -329,6 +337,8 @@ function rollDice(s, n) {
   note(s, 'roll', { dice });
   return dice;
 }
+
+const rollOne = (s) => rollDice(s, 1)[0];
 
 function move(c, s, steps) {
   const p = s.players[s.active];
@@ -387,7 +397,6 @@ function land(c, s) {
   const targets = s.players.flatMap((o, i) => (i !== s.active && samePos(o.pos, p.pos) ? [i] : []));
   if (targets.length) s.queue.unshift({ type: 'bump', targets });
   let effects = landed.effects ?? [];
-  if (space?.corner === 'holiday') effects = [{ op: 'gain', what: 'joy', amount: 4 }];
   if (space?.entrance === c.academy.path && p.degree) effects = [{ op: 'again' }];
   s.queue.push(...effects.map((e) => ({ type: 'effect', effect: e })));
 }
@@ -472,13 +481,9 @@ function effect(c, s, e) {
   const p = s.players[s.active];
   switch (e.op) {
     case 'gain': gain(s, p, e.what, e.amount); break;
-    case 'gainPerPip': gain(s, p, e.what, e.amount * rollDice(s, 1)[0]); break;
-    case 'lose': { // lose a fraction; nothing happens if there is nothing to lose
-      const raw = p[e.what] * e.fraction;
-      gain(s, p, e.what, -Math.floor(raw));
-      break;
-    }
-    case 'losePerPip': if (p.cash) gain(s, p, 'cash', -Math.floor(p.cash * e.fraction * rollDice(s, 1)[0])); break;
+    case 'gainPerPip': gain(s, p, e.what, e.amount * rollOne(s)); break;
+    case 'lose': gain(s, p, e.what, -Math.floor(p[e.what] * e.fraction)); break;
+    case 'losePerPip': if (p.cash) gain(s, p, 'cash', -Math.floor(p.cash * e.fraction * rollOne(s))); break;
     case 'bill': { // share of salary; brackets are [salary up to, fraction]
       const fraction = e.brackets ? e.brackets.find(([max]) => max === null || p.salary <= max)[1] : e.fraction;
       const amount = Math.floor(p.salary * fraction);
@@ -506,12 +511,7 @@ function bankrupt(c, s, index) {
   s.offers = s.offers.filter((o) => o.from !== index && o.to !== index);
   note(s, 'bankrupt', { player: index });
   if (index === s.active) endTurn(s);
-  else if (s.pending?.type === 'bump' && s.pending.targets.includes(index)) {
-    const q = s.pending;
-    s.pending = null;
-    dropBumpTarget(s, q, index);
-    run(c, s);
-  }
+  else if (s.pending?.type === 'bump' && s.pending.targets.includes(index)) settleBump(c, s, index);
 }
 
 // ---------- deals ----------
@@ -531,25 +531,17 @@ function deal(c, s, a) {
   }
   const offer = s.offers.find((o) => o.id === a.id);
   if (!offer) throw new Error('No such offer');
-  if (a.type === 'decline') {
-    if (a.player !== offer.to && a.player !== offer.from) throw new Error('Not your offer');
-    s.offers = s.offers.filter((o) => o !== offer);
-    return;
-  }
-  if (a.player !== offer.to) throw new Error('Not your offer');
+  const declining = a.type === 'decline';
+  if (a.player !== offer.to && !(declining && a.player === offer.from)) throw new Error('Not your offer');
+  s.offers = s.offers.filter((o) => o !== offer);
+  if (declining) return;
   checkDeal(s, offer);
   const from = s.players[offer.from];
   const to = s.players[offer.to];
   hand(from, to, offer.give);
   hand(to, from, offer.get);
-  s.offers = s.offers.filter((o) => o !== offer);
   note(s, 'deal', { from: offer.from, to: offer.to, give: offer.give, get: offer.get, terms: offer.note });
-  if (offer.spare) {
-    const q = s.pending;
-    s.pending = null;
-    dropBumpTarget(s, q, offer.from === s.active ? offer.to : offer.from);
-    run(c, s);
-  }
+  if (offer.spare) settleBump(c, s, offTurn(s, offer.from, offer.to));
 }
 
 function checkDeal(s, o) {
@@ -558,9 +550,8 @@ function checkDeal(s, o) {
     if (!Number.isInteger(side.cash) || side.cash < 0 || p.cash < side.cash) throw new Error('Not enough cash');
     if (!side.cards.every((id) => p.cards.some((k) => k.id === id))) throw new Error('Card not held');
   }
-  if (o.spare) {
-    const other = o.from === s.active ? o.to : o.from;
-    if (s.pending?.type !== 'bump' || !s.pending.targets.includes(other)) throw new Error('No bump to settle');
+  if (o.spare && !(s.pending?.type === 'bump' && s.pending.targets.includes(offTurn(s, o.from, o.to)))) {
+    throw new Error('No bump to settle');
   }
 }
 

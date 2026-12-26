@@ -36,7 +36,7 @@ export default {
     at('Shopping Spree', { op: 'losePerPip', fraction: 0.1 }),
     entrance('Enter Hollywood', 'hollywood'),
     opportunity,
-    { name: 'Bermuda Vacation', corner: 'holiday' },
+    { name: 'Bermuda Vacation', corner: 'holiday', effects: [gain('joy', 4)] },
     opportunity,
     at('Stock Market', { op: 'gamble', cost: 3000, gives: 'cash', perPip: 1000 }),
     entrance('Go Prospecting', 'uranium'),

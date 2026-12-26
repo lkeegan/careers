@@ -14,6 +14,7 @@ const fail = (message) => { throw new RoomError(message); };
 export const newRoom = () => ({ phase: 'lobby', seats: [], game: null, moves: 0 });
 
 const seatOf = (room, token) => room.seats.findIndex((s) => s.token === token);
+const toLobby = (room, seats) => Object.assign(room, { phase: 'lobby', game: null, seats });
 const randomInt = () => crypto.getRandomValues(new Int32Array(1))[0];
 
 /** Returns the updated room. `online` is the set of connected tokens. */
@@ -88,17 +89,13 @@ export function handle(room, token, msg, online) {
       inPhase('game');
       seated();
       if (msg.moves !== next.moves) fail('The game has moved on.');
-      next.seats = [];
-      next.game = null;
-      next.phase = 'lobby';
+      toLobby(next, []);
       break;
     case 'again':
       inPhase('game');
       seated();
       if (next.game.winner === null) fail('This game is still going.');
-      next.seats = next.seats.filter((s) => online.has(s.token)).map((s) => ({ ...s, goal: null }));
-      next.game = null;
-      next.phase = 'lobby';
+      toLobby(next, next.seats.filter((s) => online.has(s.token)).map((s) => ({ ...s, goal: null })));
       break;
     default: fail('Unknown request.');
   }

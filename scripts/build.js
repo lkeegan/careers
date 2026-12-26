@@ -1,22 +1,16 @@
 // Copies only the browser files into dist/, which is what gets published.
 import { createHash } from 'node:crypto';
-import { cpSync, mkdirSync, rmSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, globSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
 rmSync('dist', { recursive: true, force: true });
 
 // Browsers may keep scripts and styles for hours but refresh index.html sooner.
 // A folder named after its contents stops a new page from using old files.
-const paths = ['src/engine.js', 'src/content', 'src/ui'];
+const files = globSync(['src/engine.js', 'src/content/*', 'src/ui/*']).sort();
 const hash = createHash('sha256');
-for (const path of paths) {
-  const files = statSync(path).isDirectory()
-    ? readdirSync(path, { recursive: true }).sort().map((name) => `${path}/${name}`)
-    : [path];
-  for (const file of files) if (statSync(file).isFile()) hash.update(`${file}\0`).update(readFileSync(file)).update('\0');
-}
+for (const file of files) hash.update(`${file}\0`).update(readFileSync(file)).update('\0');
 const assets = `assets-${hash.digest('hex').slice(0, 12)}`;
-mkdirSync(`dist/${assets}`, { recursive: true });
-for (const path of paths) cpSync(path, `dist/${path.replace('src', assets)}`, { recursive: true });
+for (const file of files) cpSync(file, file.replace('src', `dist/${assets}`));
 // These keep fixed addresses, because installed apps and browsers look for them there.
 cpSync('public', 'dist', { recursive: true });
 let html = readFileSync('index.html', 'utf8').replaceAll('="src/', `="${assets}/`);
