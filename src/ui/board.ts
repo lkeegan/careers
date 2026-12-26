@@ -110,7 +110,7 @@ function picture(g: SVGElement, id: string | number, y: number, scale = 1) {
 // Career cells are indexed from the lower left of the 20 × 20 printing grid.
 // The outer track starts at the lower right and runs clockwise.
 const routes: Record<PathId, [x: number, y: number][]> = {
-  farming: [[10,3],[10,4],[10,5],[10,6],[9,6],[8,6],[8,5],[8,4],[8,3]],
+  farming: [[9.5,3],[9.5,4],[9.5,5],[9.5,6],[8.5,6],[7.5,6],[7.5,5],[7.5,4],[7.5,3]],
   university: [[4,3],[4,4],[5,4],[5,5],[5,6],[4,6],[3,6]],
   business: [[3,8],[4,8],[5,8],[6,8],[6,9],[6,10],[6,11],[5,11],[4,11],[4,10],[3,10]],
   sea: [[3,13],[4,13],[5,13],[6,13],[6,14],[6,15],[5,15],[4,15],[4,16]],
@@ -120,7 +120,7 @@ const routes: Record<PathId, [x: number, y: number][]> = {
   moon: [[16,6],[15,6],[14,6],[13,6],[12,6],[11,6],[11,5],[11,4],[12,4],[13,4],[14,4],[15,4],[15,3]],
 };
 const labels: Record<PathId, [x: number, y: number, title: string]> = {
-  farming: [9.5, 4.95, 'Farming'], university: [3.55, 4.25, 'University'],
+  farming: [9, 4.95, 'Farming'], university: [3.55, 4.25, 'University'],
   business: [4.6, 9.5, 'Big Business'], sea: [4.6, 14.5, 'Going to Sea'],
   politics: [9.65, 14.85, 'Politics'], hollywood: [14.5, 15.5, 'Hollywood'],
   uranium: [15.35, 10.5, 'Uranium'], moon: [14.4, 5.5, 'Moon Expedition'],

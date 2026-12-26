@@ -34,20 +34,21 @@ test('random formulas are valid and reach every part of the range', () => {
   for (const values of seen) assert.ok(values.size > 55);
 });
 
-test('printed paths use distinct neighbouring cells and meet their entrances and exits', () => {
+test('printed paths use neighbouring cells, meet their entrances and exits, and never touch each other', () => {
   const { lanes, ring } = layout(content);
-  const seen = new Set();
+  const others: { x: number; y: number }[] = [];
   for (const [id, { steps, start, exit }] of Object.entries(lanes)) {
     assert.equal(steps.length, content.paths[id as PathId].spaces.length);
     for (const [i, p] of steps.entries()) {
-      const key = JSON.stringify(p);
-      assert.ok(!seen.has(key), id);
-      seen.add(key);
+      assert.ok(others.every((q) => Math.max(Math.abs(p.x - q.x), Math.abs(p.y - q.y)) > 100), id);
+      assert.ok(steps.every((q, j) => i === j || p.x !== q.x || p.y !== q.y), id);
       if (i) assert.equal(Math.abs(p.x - steps[i - 1].x) + Math.abs(p.y - steps[i - 1].y), 100);
     }
     for (const [p, q] of [[steps[0], ring[start]], [steps.at(-1)!, ring[exit]]]) {
-      assert.deepEqual([Math.abs(p.x - q.x), Math.abs(p.y - q.y)].sort((a, b) => a - b), [50, 200], id);
+      const [along, across] = [Math.abs(p.x - q.x), Math.abs(p.y - q.y)].sort((a, b) => a - b);
+      assert.ok(along <= 50 && across === 200, id);
     }
+    others.push(...steps);
   }
 });
 
