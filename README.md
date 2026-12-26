@@ -46,4 +46,4 @@ The Worker accepts WebSocket connections from its own origin, `https://keegan.ch
 2. If the Worker URL differs from `https://careers-worker.liam-9fd.workers.dev`, set the repository variable `WORKER_URL` under **Settings → Secrets and variables → Actions → Variables**. Use the HTTPS origin without the socket path.
 3. Push to `main` or manually run **Deploy to GitHub Pages** from the Actions tab. The [workflow](.github/workflows/deploy.yml) tests the game, builds the frontend and publishes only `dist/`. Pull requests run the checks without publishing.
 
-After deployment, open the Pages URL in two browser profiles. Join with different names, lock in both formulas and check that either player can start the same game.
+After deployment, open the Pages URL in two browser profiles. Join with different names, save both formulas and check that either player can start the same game.

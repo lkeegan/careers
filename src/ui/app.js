@@ -40,7 +40,7 @@ function goalFields() {
     type: 'range', min: 0, max: GOAL_POINTS, step: 1, value: GOAL_POINTS / 3, name,
   }));
   const scores = names.map(() => h('span', { className: 'score' }));
-  const labels = ['Money £', 'Fame ★', 'Happiness ♥'].map((title, i) =>
+  const labels = ['Money £1,000s', 'Fame ★', 'Happiness ♥'].map((title, i) =>
     h('label', { className: names[i] }, h('span', { textContent: title }), scores[i], inputs[i]));
   function update(changed) {
     const values = balanceFormula(inputs.map((x) => x.valueAsNumber), changed);
@@ -126,13 +126,12 @@ function buildSeatForm() {
   form.onsubmit = null;
   if (room.you === null) return;
   if (room.seats[room.you].ready) {
-    form.append('Formula locked in. ', button('Change formula', () => link.send({ type: 'unlock' }), 'quiet'));
+    form.append('Formula saved. ', button('Change formula', () => link.send({ type: 'unlock' }), 'quiet'));
     return;
   }
   const fields = goalFields();
   form.append(h('h2', { textContent: 'Secret formula' }),
-    h('p', { textContent: 'Split 60 points. Each money point is worth £1,000. Happiness adjusts automatically.' }),
-    ...fields.labels, h('button', { type: 'submit', textContent: 'Lock in formula' }));
+    ...fields.labels, h('button', { type: 'submit', textContent: 'Save formula' }));
   form.onsubmit = (e) => { e.preventDefault(); link.send({ type: 'formula', goal: fields.read() }); };
 }
 
@@ -158,7 +157,7 @@ function renderLobby() {
   $('lobby-note').textContent = !mine ? 'Money · Fame · Happiness'
     : offline ? 'Wait for offline players to reconnect or remove them.'
     : !enough ? 'Waiting for another player.'
-    : ready ? 'Everyone is ready. Any player can start.' : 'Waiting for everyone to lock in their formula.';
+    : ready ? 'Everyone is ready. Any player can start.' : 'Waiting for everyone to save their formula.';
 }
 
 $('join-form').onsubmit = (e) => {
