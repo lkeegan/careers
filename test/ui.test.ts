@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import content from '../src/content/careers.ts';
+import { isGoal } from '../src/engine.ts';
 import type { PathId } from '../src/types.ts';
 import { layout } from '../src/ui/board.ts';
-import { balanceFormula } from '../src/ui/formula.ts';
+import { balanceFormula, randomFormula } from '../src/ui/formula.ts';
 
 test('sliders preserve the chosen target and use Happiness for the remainder', () => {
   assert.deepEqual(balanceFormula([27, 20, 20], 0), [27, 20, 13]);
@@ -19,6 +20,16 @@ test('sliders preserve the chosen target and use Happiness for the remainder', (
       assert.ok(scores.every((value) => value >= 0));
     }
   }
+});
+
+test('random formulas are valid and reach every part of the range', () => {
+  const seen = [0, 1, 2].map(() => new Set<number>());
+  for (let n = 0; n < 20000; n++) {
+    const [coin, renown, joy] = randomFormula();
+    assert.ok(isGoal({ coin, renown, joy }));
+    [coin, renown, joy].forEach((value, i) => seen[i].add(value));
+  }
+  for (const values of seen) assert.ok(values.size > 55);
 });
 
 test('printed paths use distinct neighbouring cells and meet their entrances and exits', () => {

@@ -4,7 +4,7 @@ import { GOAL_POINTS } from '../engine.ts';
 import { COLOURS } from './board.ts';
 import { money } from './describe.ts';
 import { $, button, h } from './dom.ts';
-import { balanceFormula } from './formula.ts';
+import { balanceFormula, randomFormula } from './formula.ts';
 import { send } from './net.ts';
 import { room, seatIn } from './session.ts';
 import type { RoomView } from '../server/room.ts';
@@ -20,17 +20,17 @@ function goalFields(start: Goal | null) {
   const scores = names.map(() => h('span', { className: 'score' }));
   const labels = ['Money £1,000s', 'Fame ★', 'Happiness ♥'].map((title, i) =>
     h('label', { className: names[i] }, h('span', { textContent: title }), scores[i], inputs[i]));
-  function update(changed: number) {
-    const values = balanceFormula(inputs.map((x) => x.valueAsNumber), changed);
+  const values = () => inputs.map((x) => x.valueAsNumber);
+  function set(values: number[]) {
     inputs.forEach((input, i) => {
       input.value = String(values[i]);
       scores[i].textContent = input.value;
       input.setAttribute('aria-valuetext', i === 0 ? money(input.valueAsNumber * 1000) : input.value);
     });
   }
-  inputs.forEach((input, i) => { input.oninput = () => update(i); });
-  update(0);
-  return { labels, read: () => Object.fromEntries(inputs.map((x) => [x.name, x.valueAsNumber])) as unknown as Goal };
+  inputs.forEach((input, i) => { input.oninput = () => set(balanceFormula(values(), i)); });
+  set(values());
+  return { labels, set, read: () => Object.fromEntries(inputs.map((x) => [x.name, x.valueAsNumber])) as unknown as Goal };
 }
 
 // The server does not send formulas back in the lobby, so this device remembers
@@ -59,7 +59,9 @@ function buildSeatForm(mine: Seat | undefined) {
   const fields = goalFields(changing ? storedFormula() : null);
   changing = false;
   form.append(h('h2', { textContent: 'Secret formula' }),
-    ...fields.labels, h('button', { type: 'submit', textContent: 'Save formula' }));
+    ...fields.labels, h('div', { className: 'row' },
+      h('button', { type: 'submit', textContent: 'Save formula' }),
+      button('Random', () => fields.set(randomFormula()))));
   form.onsubmit = (e) => {
     e.preventDefault();
     const goal = fields.read();

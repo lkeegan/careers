@@ -11,3 +11,12 @@ export function balanceFormula(values: number[], changed: number) {
   result[balance] = remaining - result[other];
   return result;
 }
+
+/** Any split of the points, each as likely as the others. */
+export function randomFormula() {
+  const any = () => Math.floor(Math.random() * (GOAL_POINTS + 1));
+  for (;;) {
+    const [coin, renown] = [any(), any()];
+    if (coin + renown <= GOAL_POINTS) return [coin, renown, GOAL_POINTS - coin - renown];
+  }
+}

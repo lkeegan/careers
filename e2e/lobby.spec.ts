@@ -50,3 +50,23 @@ test('a refusal from the server is shown', async ({ table }) => {
     else await expect(page.locator('#identity')).toHaveText('Playing as Ann');
   }
 });
+
+test('a random formula can be picked and saved', async ({ table }) => {
+  const page = await table.open('Ann');
+  await page.getByLabel('Your name').fill('Ann');
+  await page.getByRole('button', { name: 'Join table' }).click();
+  const read = () => page.locator('#seat-form input').evaluateAll((inputs) => inputs.map((x) => (x as HTMLInputElement).valueAsNumber));
+  const seen = new Set([String(await read())]);
+  for (let i = 0; i < 4; i++) {
+    await page.getByRole('button', { name: 'Random' }).click();
+    const values = await read();
+    expect(values.reduce((a, b) => a + b)).toBe(60);
+    await expect(page.locator('#seat-form .score')).toHaveText(values.map(String));
+    seen.add(String(values));
+  }
+  expect(seen.size).toBeGreaterThan(1);
+  const [coin, renown, joy] = await read();
+  await page.getByRole('button', { name: 'Save formula' }).click();
+  await expect(page.locator('.formula')).toBeVisible();
+  expect(table.room.seats[0].goal).toEqual({ coin, renown, joy });
+});
