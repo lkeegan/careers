@@ -104,8 +104,6 @@ export type Frame =
   | { dice: number[]; player?: undefined }
   | { player: number; pos: Position; dice?: undefined };
 
-export type LogEvent = { event: 'land'; name: string } | { event: 'roll'; dice: number[] };
-
 /** What a player may see of a game. */
 export interface GameView {
   turnNo: number;
@@ -117,8 +115,6 @@ export interface GameView {
   offers: Offer[];
   nextOffer: number;
   winner: number | null;
-  /** The latest landing and the latest roll. */
-  log: (LogEvent & { player: number })[];
   players: Player[];
   playback?: Frame[];
   landing?: { id: number; player: number; pos: Position };

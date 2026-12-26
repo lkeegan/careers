@@ -33,11 +33,10 @@ function value(p: Player) {
 function choose(s: GameState) {
   let best!: Move; // there is always a legal action
   let bestScore = -Infinity;
-  const base = { ...s, log: [] };
   for (const action of legalActions(content, s)) {
     let score = 0;
     for (let i = 0; i < 4; i++) {
-      const guess = { ...base, rng: Math.floor(rnd() * 2 ** 31) };
+      const guess = { ...s, rng: Math.floor(rnd() * 2 ** 31) };
       score += value(apply(content, guess, action).players[s.active]);
     }
     if (score > bestScore) { bestScore = score; best = action; }

@@ -1,5 +1,5 @@
 import { boardSpot, placeTokens, turned } from './board.ts';
-import { rotations, standUp } from './motion.ts';
+import { reducedMotion, rotations, standUp } from './motion.ts';
 import type { Board } from './board.ts';
 import type { Timing } from './motion.ts';
 import type { Frame, GameView, Player, Position } from '../types.ts';
@@ -23,10 +23,6 @@ function face(value: number) {
   return node;
 }
 
-export function showDice(container: HTMLElement, values: number[]) {
-  container.replaceChildren(...values.map(face));
-}
-
 // Use the server's roll for the final orientation. Spin around both axes
 // and let the dice settle with a smaller second bounce.
 function roll(container: HTMLElement, dice: number[], duration: number) {
@@ -41,7 +37,7 @@ function roll(container: HTMLElement, dice: number[], duration: number) {
     const [x, y] = angles[value - 1];
     const pose = (turn: number, lift: number) => `translateY(${lift}px) rotateY(${turn * (i ? -540 : 540) - y}deg) rotateX(${turn * 720 - x}deg)`;
     cube.animate({ transform: [pose(1, -15), pose(.62, -42), pose(.28, 0), pose(.12, -13), pose(0, 0)] },
-      { duration: duration * .8, easing: 'ease-out', fill: 'forwards' });
+      { duration, easing: 'ease-out', fill: 'forwards' });
     return cube;
   });
   container.replaceChildren(...cubes);
@@ -111,9 +107,11 @@ async function runPawn(board: Board, positions: Player[], active: number, steps:
   }
 }
 
+/** Roll the dice and run the pawns. The caller clears the dice away afterwards. */
 export async function playMove(board: Board, before: GameView, frames: Frame[], signal: AbortSignal) {
   const overlay = document.getElementById('rolling')!;
-  const dice = document.getElementById('dice')!;
+  const wait = (time: number) => new Promise((resolve) => setTimeout(resolve, time));
+  const still = reducedMotion();
   const positions = before.players.map((p) => ({ ...p }));
   const stepDuration = Math.min(760, 11200 / frames.length);
   const rolls = frames.filter((f) => f.dice).length;
@@ -122,13 +120,19 @@ export async function playMove(board: Board, before: GameView, frames: Frame[], 
     const frame = frames[i];
     if (signal.aborted || document.hidden) return;
     if (frame.dice) {
-      roll(overlay, frame.dice, duration);
-      await new Promise((resolve) => setTimeout(resolve, duration));
-      if (signal.aborted) return;
-      showDice(dice, frame.dice);
-      overlay.replaceChildren();
+      if (!still) {
+        roll(overlay, frame.dice, duration * .8);
+        await wait(duration * .8);
+        if (signal.aborted) return;
+      }
+      // Flat dice for the result, as Safari can show the wrong sides of a cube at rest.
+      overlay.replaceChildren(...frame.dice.map(face));
+      await wait(still ? duration : duration * .2);
+      // Leave time to read a roll that nobody moves on.
+      if (i === frames.length - 1 && !signal.aborted) await wait(800);
       continue;
     }
+    if (still) continue;
     const start = i;
     while (frames[i + 1]?.player === frame.player) i++;
     await runPawn(board, positions, before.active, frames.slice(start, i + 1) as Step[], stepDuration, signal);

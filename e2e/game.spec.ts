@@ -59,7 +59,7 @@ test('landing on someone can be settled with a deal', async ({ table }) => {
   await expect(popup.getByRole('button')).toHaveText(['OK']);
   // Then a quarter of the £1,300 goes on groceries.
   await expect(ann.locator('#me')).toContainText('£975');
-  await expect(bob.locator('#me')).toContainText('Pay Food Bills');
+  expect(table.room.game!.players[1].pos).toEqual({ ring: 10 });
 });
 
 test('turning down or withdrawing an offer leaves the choice open', async ({ table }) => {
@@ -106,7 +106,8 @@ test('a bill that cannot be paid leads to bankruptcy, after confirming', async (
   await popup.getByRole('button', { name: 'Go bankrupt' }).click();
   await page.locator('#dialog').getByRole('button', { name: 'Go bankrupt' }).click();
   await expect(page.locator('#turn')).toHaveText("Bob's turn");
-  await expect(page.locator('#me')).toContainText('Payday');
+  await expect(page.locator('#me')).toContainText('£1,000/');
+  expect(table.room.game!.players[0].pos).toEqual({ ring: 0 });
 });
 
 test('a dropped connection recovers, and an offline seat can be taken over', async ({ table }) => {
@@ -156,6 +157,16 @@ test('a square opens in the middle of the screen and closes again', async ({ tab
   }).toBeLessThan(3);
   await page.mouse.click(5, 5);
   await expect(zoom).toBeHidden();
+});
+
+test('player cards list degrees and careers, but not the current square', async ({ table }) => {
+  table.deal(['Ann', 'Bob'], ([ann, bob]) => {
+    Object.assign(ann, { degree: 'science', experience: { sea: 2, business: 1 } });
+    bob.skip = 1;
+  });
+  const page = await table.open('Ann');
+  await expect(page.locator('#me .facts')).toHaveText(['Science degree · Going to Sea ×2 · Big Business']);
+  await expect(page.locator('#players .facts')).toHaveText(['misses next turn']);
 });
 
 test('cards open to show their full wording', async ({ table }) => {

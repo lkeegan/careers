@@ -3,7 +3,7 @@
 // Board, paths and cards live in `content` (see src/content/).
 
 import type {
-  Action, Card, Choice, Content, Corner, DealAction, DeckId, Effect, GameState, GameView, Goal, LogEvent, Move,
+  Action, Card, Choice, Content, Corner, DealAction, DeckId, Effect, GameState, GameView, Goal, Move,
   Offer, OfferAction, PathId, Pending, Player, Position, RingSpace, Side, Stat,
 } from './types.ts';
 
@@ -52,7 +52,7 @@ export function createGame(content: Content, { players, seed = 1 }: Setup): Game
   }
   const s: GameState = {
     rng: seed | 0, turnNo: 1, active: 0, queue: [], pending: null, again: false,
-    offers: [], nextOffer: 1, winner: null, log: [], decks: { invite: [], knowhow: [] }, players: [],
+    offers: [], nextOffer: 1, winner: null, decks: { invite: [], knowhow: [] }, players: [],
   };
   for (const deck of ['invite', 'knowhow'] as const) {
     const cards = content.decks[deck].flatMap(({ count, ...card }) => Array.from({ length: count }, () => card));
@@ -351,7 +351,6 @@ function endTurn(s: GameState) {
 function rollDice(s: GameState, n: number) {
   const dice = Array.from({ length: n }, () => die(s));
   s.playback!.push({ dice });
-  note(s, { event: 'roll', dice });
   return dice;
 }
 
@@ -412,7 +411,6 @@ function land(c: Content, s: GameState) {
   const landed = spaceAt(c, p.pos);
   // Keep the actual landing even if the square immediately sends the pawn away.
   s.landing = { id: (s.landing?.id ?? 0) + 1, player: s.active, pos: { ...p.pos } };
-  note(s, { event: 'land', name: landed.name });
   const targets = s.players.flatMap((o, i) => (i !== s.active && samePos(o.pos, p.pos) ? [i] : []));
   if (targets.length) s.queue.unshift({ type: 'bump', targets });
   let effects: Effect[] = landed.effects ?? [];
@@ -572,7 +570,7 @@ function hand(from: Player, to: Player, { cash, cards }: Side) {
   for (const id of cards) to.cards.push(...from.cards.splice(from.cards.findIndex((k) => k.id === id), 1));
 }
 
-// ---------- winning, logging, views ----------
+// ---------- winning, views ----------
 
 const hasWon = ({ goal, cash, renown, joy }: Player) =>
   goal && cash >= goal.coin * 1000 && renown >= goal.renown && joy >= goal.joy;
@@ -586,17 +584,12 @@ function checkWin(s: GameState, active: number) {
   }
 }
 
-/** Keep the latest landing and the latest roll, for the side panel. */
-function note(s: GameState, event: LogEvent) {
-  const other = event.event === 'land' ? 'roll' : 'land';
-  s.log = [...s.log.filter((l) => l.event === other).slice(-1), { player: s.active, ...event }];
-}
-
 /** What one player may see: no rival goals, deck order or random state. */
 export function viewFor(state: GameState, player: number): GameView {
   const { rng, decks, ...s } = clone(state);
   if (s.winner === null) s.players.forEach((p, i) => {
     if (i !== player) p.goal = null;
   });
-  return s;
+  // Pages opened before 27 December 2026 still expect a log.
+  return Object.assign(s, { log: [] });
 }

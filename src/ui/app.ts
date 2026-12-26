@@ -8,7 +8,6 @@ import { closeDialogs } from './dialogs.ts';
 import { $ } from './dom.ts';
 import { refreshLanding, showLanding } from './landing.ts';
 import { showLobby } from './lobby.ts';
-import { reducedMotion } from './motion.ts';
 import { connect } from './net.ts';
 import { renderPanel } from './panel.ts';
 import { playMove } from './playback.ts';
@@ -80,7 +79,7 @@ async function receive(next: RoomView) {
     if (before?.game?.pending) $('landing').close();
   }
   if (board && before?.game && next.moves === before.moves + 1 && next.game.playback?.length &&
-      !document.hidden && !reducedMotion() && !await animate(board, before.game, next.game)) return;
+      !document.hidden && !await animate(board, before.game, next.game)) return;
   const latest = room().game;
   if (!latest) return;
   setGame(latest);

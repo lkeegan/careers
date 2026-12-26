@@ -1,14 +1,12 @@
 // The side panel: whose turn it is, what they can do and how everyone stands.
 
 import content from '../content/careers.ts';
-import { spaceAt } from '../engine.ts';
 import { act, moveButtons } from './actions.ts';
 import { COLOURS } from './board.ts';
 import { offerCard } from './deals.ts';
 import { DEGREES, describeCard, money } from './describe.ts';
 import { $, button, h, write } from './dom.ts';
 import { send } from './net.ts';
-import { showDice } from './playback.ts';
 import { game, room } from './session.ts';
 import { zoomCard } from './zoom.ts';
 import type { Card, PathId, Pending, Player } from '../types.ts';
@@ -40,11 +38,6 @@ export function renderPanel() {
   const p = state.players[state.active];
   const over = state.winner !== null;
   const mine = you === state.active;
-  const last = state.log.findLast((l) => l.event === 'land');
-  $('last-move').textContent = last ? `${state.players[last.player].name} landed on ${last.name}` : '';
-  const roll = state.log.findLast((l) => l.event === 'roll');
-  showDice($('dice'), roll?.dice ?? []);
-  $('dice').title = roll ? `${state.players[roll.player].name} rolled ${roll.dice.join(' + ')}` : '';
 
   $('turn').textContent = over ? 'Game over' : mine ? 'Your turn' : `${p.name}'s turn`;
   $('turn').style.color = over ? '' : COLOURS[state.active];
@@ -69,7 +62,6 @@ function playerCard(p: Player, i: number) {
     h('span', { textContent: label }));
   const done = (Object.entries(p.experience) as [PathId, number][]).map(([k, n]) => `${content.paths[k].name}${n > 1 ? ` ×${n}` : ''}`);
   const facts = [
-    spaceAt(content, p.pos).name,
     p.degree && `${DEGREES[p.degree]} degree`, ...done, p.skip > 0 && 'misses next turn',
   ].filter(Boolean);
   const card = h('section', { className: `player${i === game().active ? ' active' : ''}` },
@@ -79,7 +71,7 @@ function playerCard(p: Player, i: number) {
       stat('Fame ★', p.renown, 'renown', goal?.renown),
       stat('Happiness ♥', p.joy, 'joy', goal?.joy),
       stat('Salary', money(p.salary), 'salary')),
-    h('p', { className: 'facts', textContent: facts.join(' · ') }),
+    facts.length > 0 && h('p', { className: 'facts', textContent: facts.join(' · ') }),
     p.cards.length > 0 && h('ul', { className: 'cards' }, ...p.cards.map(cardItem)),
     seatNote(i));
   card.style.setProperty('--player', COLOURS[i]);
