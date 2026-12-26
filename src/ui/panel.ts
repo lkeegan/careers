@@ -5,7 +5,7 @@ import { spaceAt } from '../engine.ts';
 import { act, moveButtons } from './actions.ts';
 import { COLOURS } from './board.ts';
 import { offerCard } from './deals.ts';
-import { DEGREES, describeCard, describeLog, describeSpace, money } from './describe.ts';
+import { DEGREES, describeCard, describeSpace, money } from './describe.ts';
 import { $, button, h, write } from './dom.ts';
 import { send } from './net.ts';
 import { showDice } from './playback.ts';
@@ -47,10 +47,10 @@ export function renderPanel() {
   const mine = you === state.active;
   showSpace(spaceAt(content, p.pos));
   const last = state.log.findLast((l) => l.event === 'land');
-  write($('last-move'), (last && describeLog(content, state, last)) ?? '');
+  $('last-move').textContent = last ? `${state.players[last.player].name} landed on ${last.name}` : '';
   const roll = state.log.findLast((l) => l.event === 'roll');
   showDice($('dice'), roll?.dice ?? []);
-  $('dice').title = (roll && describeLog(content, state, roll)) ?? '';
+  $('dice').title = roll ? `${state.players[roll.player].name} rolled ${roll.dice.join(' + ')}` : '';
 
   $('turn').textContent = over ? 'Game over' : mine ? 'Your turn' : `${p.name}'s turn`;
   $('turn').style.color = over ? '' : COLOURS[state.active];
@@ -65,8 +65,6 @@ export function renderPanel() {
   const inOrder = [...cards.slice(first), ...cards.slice(0, first)];
   $('me').replaceChildren(...(you === null ? [] : inOrder.splice(0, 1)));
   $('players').replaceChildren(...inOrder);
-  $('log').replaceChildren(...state.log.map((l) => describeLog(content, state, l)).filter((t) => t !== null)
-    .slice(-14).reverse().map((t) => h('li', { textContent: t })));
 }
 
 function playerCard(p: Player, i: number) {

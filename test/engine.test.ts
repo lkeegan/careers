@@ -31,7 +31,7 @@ const take = (s: GameState, p: Player, match: Match) => {
 function rolled(edit: Edit, want: (dice: number[]) => boolean, action: Move = { type: 'roll' }) {
   for (let seed = 1; seed < 2000; seed++) {
     const s = act(game(edit, seed), action);
-    const dice = s.log.find((l) => l.event === 'roll')!.dice;
+    const dice = s.playback!.flatMap((f) => (f.dice ? [f.dice] : []))[0];
     if (want(dice)) return { s, dice };
   }
   throw new Error('no seed found');
@@ -364,7 +364,7 @@ test('Art Gallery shares one die across paintings and Stock Market rolls for eac
     const landed = act(s, { type: 'knowhow', steps: 1 });
     const count = square === 13 ? 2 : 5;
     const next = act(landed, { type: 'gamble', count });
-    const dice = next.log.filter((l) => l.event === 'roll').flatMap((l) => l.dice);
+    const dice = next.playback!.flatMap((f) => f.dice ?? []);
     assert.equal(dice.length, square === 13 ? 1 : 5);
     if (square === 13) assert.equal(next.players[0].renown, 2 * dice[0]);
     else assert.equal(next.players[0].cash, 1000 * sum(dice));

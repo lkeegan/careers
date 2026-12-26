@@ -1,8 +1,8 @@
-// Plain-language text for spaces, cards, actions and log entries.
+// Plain-language text for spaces, cards, actions and results.
 
 import { entryRoute } from '../engine.ts';
 import type {
-  CardFace, Choice, Content, Corner, Degree, Effect, GameView, LogEntry, Move, PathId, Player, RingSpace, Stat,
+  CardFace, Choice, Content, Corner, Degree, Effect, GameView, Move, PathId, Player, RingSpace, Stat,
 } from '../types.ts';
 
 export const money = (n: number) => `£${n.toLocaleString('en-GB')}`;
@@ -101,25 +101,6 @@ export function describeAction(c: Content, s: GameView, a: Move): string {
     case 'refuse': return `Go to ${CORNERS[(q as Choice<'payOr'>).corner]}`;
     case 'pass': return q?.type === 'invite' ? 'Keep for later'
       : q?.type === 'splurge' ? `Spend nothing, lose ${q.declined} ${NAMES[q.gives]}` : 'No thanks';
-  }
-}
-
-export function describeLog(c: Content, s: GameView, l: LogEntry) {
-  const who = s.players[l.player]?.name;
-  switch (l.event) {
-    case 'land': return `${who} landed on ${l.name}`;
-    case 'roll': return `${who} rolled ${l.dice.join(' + ')}`;
-    case 'gain': {
-      if (!l.amount) return null;
-      const n = amountOf(l.what, Math.abs(l.amount));
-      return `${who} ${l.amount > 0 ? 'gained' : 'lost'} ${n} ${NAMES[l.what]}`;
-    }
-    case 'pay': return `${who} paid ${money(l.amount)}`;
-    case 'sent': return `${who} went to ${CORNERS[l.corner]}`;
-    case 'complete': return `${who} finished ${c.paths[l.path].name}`;
-    case 'degree': return `${who} took a degree in ${DEGREES[l.degree]}`;
-    case 'bankrupt': return `${who} went bankrupt and started again`;
-    case 'deal': return `${s.players[l.from].name} and ${s.players[l.to].name} made a deal${l.terms ? `: “${l.terms}”` : ''}`;
   }
 }
 

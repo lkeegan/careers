@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import content from '../src/content/careers.ts';
 import { apply, createGame, legalActions } from '../src/engine.ts';
 import type { CardFace } from '../src/types.ts';
-import { describeAction, describeCard, describeLog, describeSpace, landingResults } from '../src/ui/describe.ts';
+import { describeAction, describeCard, describeSpace, landingResults } from '../src/ui/describe.ts';
 
 const clean = (t: string) => assert.ok(t && !/undefined|NaN|null|\[object/.test(t), t);
 
@@ -12,7 +12,7 @@ test('every space and card has a description', () => {
   for (const [deck, cards] of Object.entries(content.decks)) for (const k of cards) clean(describeCard(content, { ...k, deck } as CardFace));
 });
 
-test('every action and log line met in play has a description', () => {
+test('every action met in play has a description', () => {
   let s = createGame(content, { players: ['A', 'B', 'C'].map((name) => ({ name, goal: { coin: 60, renown: 0, joy: 0 } })), seed: 5 });
   let r = 5;
   for (let i = 0; i < 1500 && s.winner === null; i++) {
@@ -20,7 +20,6 @@ test('every action and log line met in play has a description', () => {
     options.forEach((a) => clean(describeAction(content, s, a)));
     r = (r * 48271) % 2147483647;
     s = apply(content, s, options[r % options.length]);
-    for (const l of s.log.slice(-3)) { const t = describeLog(content, s, l); if (t !== null) clean(t); }
   }
 });
 

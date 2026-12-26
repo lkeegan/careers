@@ -103,17 +103,7 @@ export type Frame =
   | { dice: number[]; player?: undefined }
   | { player: number; pos: Position; dice?: undefined };
 
-export type LogEvent =
-  | { event: 'land'; name: string }
-  | { event: 'roll'; dice: number[] }
-  | { event: 'gain'; player: number; what: Stat; amount: number }
-  | { event: 'pay'; amount: number }
-  | { event: 'sent'; player: number; corner: Corner }
-  | { event: 'complete'; path: PathId }
-  | { event: 'degree'; degree: Degree }
-  | { event: 'bankrupt'; player: number }
-  | { event: 'deal'; from: number; to: number; give: Side; get: Side; terms: string };
-export type LogEntry = { turn: number; player: number } & LogEvent;
+export type LogEvent = { event: 'land'; name: string } | { event: 'roll'; dice: number[] };
 
 /** What a player may see of a game. */
 export interface GameView {
@@ -126,7 +116,8 @@ export interface GameView {
   offers: Offer[];
   nextOffer: number;
   winner: number | null;
-  log: LogEntry[];
+  /** The latest landing and the latest roll. */
+  log: (LogEvent & { player: number })[];
   players: Player[];
   playback?: Frame[];
   landing?: { id: number; player: number; pos: Position };

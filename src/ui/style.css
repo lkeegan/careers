@@ -124,7 +124,7 @@ body:has(#lobby:not([hidden])) { background: radial-gradient(ellipse at top, #34
 #space-text { margin: 6px 0 0; color: var(--soft); font-size: 15px; }
 
 aside { overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 12px; }
-#choices, .player, details { background: var(--panel); border-radius: 12px; padding: 14px; }
+#choices, .player { background: var(--panel); border-radius: 12px; padding: 14px; }
 #prompt { margin: 0 0 10px; }
 #prompt:empty, #message:empty, #last-move:empty { display: none; }
 #actions { display: grid; gap: 8px; }
@@ -144,8 +144,6 @@ aside { overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padd
 .cards li { font-size: 13px; padding: 2px 8px; border-radius: 6px; color: #152d42; }
 .cards .invite { background: var(--invite); }
 .cards .knowhow { background: var(--knowhow); }
-
-#log { padding-left: 18px; margin: 8px 0 0; font-size: 14px; color: var(--soft); }
 
 dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 14px; padding: 24px; width: min(460px, 92vw); }
 dialog::backdrop { background: rgb(8 11 26 / .8); }

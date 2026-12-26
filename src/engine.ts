@@ -278,38 +278,33 @@ function resolvePending(c: Content, s: GameState, q: Pending, action: Move) {
       dropBumpTarget(s, q as Choice<'bump'>, action.target);
       break;
     case 'invite': useInvite(c, s, action); break;
-    case 'degree': p.degree = action.degree; note(s, { event: 'degree', degree: action.degree }); break;
-    case 'stay': gain(s, p, 'joy', 2); break;
+    case 'degree': p.degree = action.degree; break;
+    case 'stay': gain(p, 'joy', 2); break;
     case 'leave': move(c, s, (q as Choice<'stay'>).total); break;
-    case 'pay': {
-      const { amount } = q as Choice<'pay' | 'payOr'>;
-      p.cash -= amount;
-      note(s, { event: 'pay', amount });
-      break;
-    }
+    case 'pay': p.cash -= (q as Choice<'pay' | 'payOr'>).amount; break;
     case 'buy': {
       const { tiers, gives } = q as Choice<'shop'>;
       const tier = tiers[action.tier];
       p.cash -= tier.cost;
-      gain(s, p, gives, tier.amount);
+      gain(p, gives, tier.amount);
       break;
     }
     case 'gamble': {
       const { cost, gives, perPip, sharedRoll } = q as Choice<'gamble'>;
       p.cash -= cost * action.count;
-      if (sharedRoll) gain(s, p, gives, action.count * perPip * rollOne(s));
-      else for (let i = 0; i < action.count; i++) gain(s, p, gives, perPip * rollOne(s));
+      if (sharedRoll) gain(p, gives, action.count * perPip * rollOne(s));
+      else for (let i = 0; i < action.count; i++) gain(p, gives, perPip * rollOne(s));
       break;
     }
     case 'bankrupt': bankrupt(c, s, s.active); return;
     case 'spend': {
       const { per, gives, amount } = q as Choice<'splurge'>;
       p.cash -= per * action.count;
-      gain(s, p, gives, amount * action.count);
+      gain(p, gives, amount * action.count);
       break;
     }
     case 'refuse': sendTo(c, s, s.active, (q as Choice<'payOr'>).corner); break;
-    case 'pass': if (q.type === 'splurge') gain(s, p, q.gives, -q.declined); break;
+    case 'pass': if (q.type === 'splurge') gain(p, q.gives, -q.declined); break;
   }
   run(c, s);
 }
@@ -397,7 +392,7 @@ function advance(c: Content, s: GameState, p: Player, steps: number) {
   for (let i = 1; i <= steps; i++) {
     pos.ring = (pos.ring + 1) % c.ring.length;
     recordStep(s);
-    if (pos.ring === payday) gain(s, p, 'cash', p.salary * (i === steps ? 2 : 1));
+    if (pos.ring === payday) gain(p, 'cash', p.salary * (i === steps ? 2 : 1));
   }
 }
 
@@ -431,11 +426,9 @@ function sendTo(c: Content, s: GameState, index: number, corner: Corner) {
   recordStep(s, index);
   p.arrival = null;
   p.doubleJoy = false;
-  note(s, { event: 'sent', player: index, corner });
 }
 
 function complete(c: Content, s: GameState, p: Player, path: PathId) {
-  note(s, { event: 'complete', path });
   if (path === c.academy.path) {
     p.salary += c.academy.raise;
     const taken = s.players.map((o) => o.degree);
@@ -487,11 +480,9 @@ function useInvite(c: Content, s: GameState, { card: id, path }: Extract<Move, {
 
 // ---------- money, points and effects ----------
 
-function gain(s: GameState, p: Player, what: Stat, amount: number) {
+function gain(p: Player, what: Stat, amount: number) {
   const real = what === 'joy' && p.doubleJoy && amount > 0 ? amount * 2 : amount;
-  const before = p[what];
-  p[what] = Math.max(0, before + real);
-  note(s, { event: 'gain', player: s.players.indexOf(p), what, amount: p[what] - before });
+  p[what] = Math.max(0, p[what] + real);
 }
 
 function payRelease(c: Content, s: GameState, p: Player) {
@@ -499,16 +490,16 @@ function payRelease(c: Content, s: GameState, p: Player) {
   p.cash -= fee;
   if (ringSpace(c, p)?.corner !== 'infirmary') return;
   const healer = s.players.find((o) => o !== p && isHealer(c, o));
-  if (healer) gain(s, healer, 'cash', fee);
+  if (healer) gain(healer, 'cash', fee);
 }
 
 function effect(c: Content, s: GameState, e: Effect) {
   const p = s.players[s.active];
   switch (e.op) {
-    case 'gain': gain(s, p, e.what, e.amount); break;
-    case 'gainPerPip': gain(s, p, e.what, e.amount * rollOne(s)); break;
-    case 'lose': gain(s, p, e.what, -Math.floor(p[e.what] * e.fraction)); break;
-    case 'losePerPip': if (p.cash) gain(s, p, 'cash', -Math.floor(p.cash * e.fraction * rollOne(s))); break;
+    case 'gain': gain(p, e.what, e.amount); break;
+    case 'gainPerPip': gain(p, e.what, e.amount * rollOne(s)); break;
+    case 'lose': gain(p, e.what, -Math.floor(p[e.what] * e.fraction)); break;
+    case 'losePerPip': if (p.cash) gain(p, 'cash', -Math.floor(p.cash * e.fraction * rollOne(s))); break;
     case 'bill': {
       const fraction = e.brackets ? e.brackets.find(([max]) => max === null || p.salary <= max)![1] : e.fraction;
       const amount = Math.floor(p.salary * fraction);
@@ -533,7 +524,6 @@ function bankrupt(c: Content, s: GameState, index: number) {
   Object.assign(p, fresh(c));
   recordStep(s, index);
   s.offers = s.offers.filter((o) => o.from !== index && o.to !== index);
-  note(s, { event: 'bankrupt', player: index });
   if (index === s.active) endTurn(s);
   else if (s.pending?.type === 'bump' && s.pending.targets.includes(index)) settleBump(c, s, s.pending, index);
 }
@@ -562,7 +552,6 @@ function deal(c: Content, s: GameState, a: DealAction) {
   const to = s.players[offer.to];
   hand(from, to, offer.give);
   hand(to, from, offer.get);
-  note(s, { event: 'deal', from: offer.from, to: offer.to, give: offer.give, get: offer.get, terms: offer.note });
   if (offer.spare) settleBump(c, s, s.pending as Choice<'bump'>, offTurn(s, offer.from, offer.to));
 }
 
@@ -597,9 +586,10 @@ function checkWin(s: GameState, active: number) {
   }
 }
 
+/** Keep the latest landing and the latest roll, for the side panel. */
 function note(s: GameState, event: LogEvent) {
-  s.log.push({ turn: s.turnNo, player: s.active, ...event });
-  if (s.log.length > 60) s.log.shift();
+  const other = event.event === 'land' ? 'roll' : 'land';
+  s.log = [...s.log.filter((l) => l.event === other).slice(-1), { player: s.active, ...event }];
 }
 
 /** What one player may see: no rival goals, deck order or random state. */
