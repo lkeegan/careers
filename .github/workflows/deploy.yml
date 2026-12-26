@@ -35,12 +35,35 @@ jobs:
         with:
           path: dist
 
+  browser:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        project: [chrome, safari, phone]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Chrome is already on the runner. Safari's engine is not.
+      - if: matrix.project != 'chrome'
+        run: pnpm exec playwright install --with-deps webkit
+      - run: pnpm run test:browser --project ${{ matrix.project }}
+      - if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: failures-${{ matrix.project }}
+          path: test-results
+
   deploy:
     if: github.event_name != 'pull_request'
     permissions:
       pages: write
       id-token: write
-    needs: build
+    needs: [build, browser]
     runs-on: ubuntu-latest
     environment:
       name: github-pages

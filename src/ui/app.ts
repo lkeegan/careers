@@ -138,8 +138,12 @@ async function receive(next: RoomView) {
   if (state.winner !== null) {
     if (before?.game?.winner == null) showWinner();
     else if ($('win').open) renderWinActions();
-  } else if (changed) showLanding(before, next);
+  } else if (changed) showLanding(before, room);
+  // Offers come and go without counting as moves.
+  else if (offerIds(before) !== offerIds(room)) refreshLanding();
 }
+
+const offerIds = (view?: RoomView) => String(view?.game?.offers.map((o) => o.id));
 
 // The server does not send formulas back in the lobby, so this device remembers
 // its own, just as it remembers its seat.
@@ -340,11 +344,23 @@ function showLanding(before: RoomView | null | undefined, next: RoomView) {
     ...results.map((textContent) => h('div', { className: 'landing-result', textContent })),
     ...(pending ? [h('p', { className: 'landing-prompt', textContent: prompt(player) })] : []),
     choices,
+    h('p', { id: 'landing-error', className: 'error', role: 'alert' }),
     // Below the choices, so that an offer arriving does not move them.
-    ...(pending ? game.offers.map(offerCard) : []));
+    h('div', { id: 'landing-offers' }, ...(pending ? game.offers.map(offerCard) : [])));
   $('zoom').close();
   dialog.showModal();
   dialog.scrollTop = 0;
+}
+
+/** Let a choice be made again after an offer changes or the server refuses something. */
+function refreshLanding(message = '') {
+  awaiting = null;
+  if (room.you !== state.active || !state.pending) return;
+  if (!$('landing').open) showLanding(null, room);
+  if (!$('landing').open) return;
+  $('landing-error').textContent = message;
+  $('landing-offers').replaceChildren(...state.offers.map(offerCard));
+  for (const b of document.querySelectorAll<HTMLButtonElement>('#landing button')) b.disabled = false;
 }
 
 // Cancelling a deal or bankruptcy returns to the choice it was opened from.
@@ -540,7 +556,10 @@ const link = connect({
   onError(message) {
     $($('win').open ? 'win-error' : room?.phase === 'game' ? 'message' : 'lobby-error').textContent = message;
     if (room?.phase === 'lobby') renderLobby();
-    else if (playing && !animation) render();
+    else if (playing && !animation) {
+      render();
+      refreshLanding(message);
+    }
   },
   onStatus(ok) {
     connected = ok;

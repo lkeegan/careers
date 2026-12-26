@@ -8,13 +8,15 @@
     "start": "wrangler dev",
     "lan": "wrangler dev --ip 0.0.0.0",
     "build": "node scripts/build.ts",
-    "deploy": "wrangler deploy",
+    "deploy": "pnpm run typecheck && pnpm test && wrangler deploy",
     "test": "node --test",
+    "test:browser": "pnpm run build && playwright test",
     "typecheck": "tsc && tsc -p src/server && tsc -p src/sw",
     "simulate": "node scripts/simulate.ts"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261223.1",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^24.19.5",
     "esbuild": "^0.28.2",
     "typescript": "^7.1.2",
