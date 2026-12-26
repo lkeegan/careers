@@ -1,7 +1,8 @@
-// The full wording printed on the original board, shown when a square is enlarged.
+// The full wording printed on the original board and Opportunity cards, shown when
+// a square or card is enlarged.
 // The board itself uses shorter versions, to stay readable at a small size.
 
-import type { PathId } from '../types.ts';
+import type { InviteCard, PathId } from '../types.ts';
 
 /** Outside squares that say more than the board has room for: a heading, then paragraphs. */
 export const ring: Record<number, [heading: string, ...text: string[]]> = {
@@ -56,3 +57,33 @@ export const paths: Record<PathId, string[]> = {
   moon: ['2 ♥s', 'Score 6 ★s', '& ALL your FAME', 'Lose ALL your Cash', '2 ★s, 4 ♥s', 'Salary up £2,000', 'Draw 2 Exp. Cards',
     '16 ★s', '10 ♥s', 'Collect £10,000', '10 ★s but go to Hospital', 'Score 6 ★s, 4 ♥s', 'Collect £5,000'],
 };
+
+const NORMAL = 'meet normal requirements.';
+const opportunities: Record<PathId, string> = {
+  farming: `to start Farming… ${NORMAL}`,
+  university: `to enter University… ${NORMAL}`,
+  business: `to enter Big Business… ${NORMAL}`,
+  sea: `to go to Sea… ${NORMAL}`,
+  politics: `to enter Politics… ${NORMAL}`,
+  hollywood: `to enter Hollywood… ${NORMAL}`,
+  uranium: `to join Uranium Expedition… ${NORMAL}`,
+  moon: `to go to the Moon… ${NORMAL}`,
+};
+const specials: Partial<Record<PathId, string>> = {
+  sea: 'to go to Sea on the 4-masted schooner “Portsmouth Pride”… double all Happiness earned on cruise. Meet normal requirements.',
+  politics: 'to enter Politics… because of your great hand-shaking ability, entrance expenses paid.',
+  hollywood: 'to enter Hollywood… because of your great beauty, entrance expenses paid.',
+  uranium: 'to join Uranium Expedition… because of your great skill as a mountain-climber, entrance expenses paid.',
+  moon: 'to join Moon Expedition… because of your great skill as a navigator, entrance expenses paid.',
+};
+
+/** An Opportunity card: a heading, then paragraphs. */
+export function opportunity(card: InviteCard): [heading: string, ...text: string[]] {
+  const sell = 'May save or sell.';
+  if (card.kind === 'any') return ['GOLDEN OPPORTUNITY', `to move to the Entrance Square of the Career of your choice… ${NORMAL}`, sell];
+  if (card.kind === 'holiday') return ['OPPORTUNITY', 'to take Bermuda Vacation. Meet normal requirements.', sell];
+  const special = (card.free || card.doubleJoy) && specials[card.path];
+  if (special) return ['SPECIAL OPPORTUNITY', special, sell];
+  return ['OPPORTUNITY', opportunities[card.path], sell,
+    ...(card.path === 'university' ? ['(If all players have gone to University, replace card and draw again).'] : [])];
+}

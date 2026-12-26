@@ -4,6 +4,7 @@ import content from '../src/content/careers.ts';
 import * as printed from '../src/content/printed.ts';
 import { isGoal } from '../src/engine.ts';
 import type { PathId } from '../src/types.ts';
+import type { InviteCard } from '../src/types.ts';
 import { layout } from '../src/ui/board.ts';
 import { balanceFormula, randomFormula } from '../src/ui/formula.ts';
 
@@ -55,4 +56,14 @@ test('every square that needs longer wording has it', () => {
   for (const [id, path] of Object.entries(content.paths)) {
     assert.equal(printed.paths[id as keyof typeof printed.paths].length, path.spaces.length, id);
   }
+});
+
+test('every Opportunity card has its full wording, and only bonus cards are special', () => {
+  const texts = content.decks.invite.map((card) => {
+    const [heading, ...text] = printed.opportunity({ ...card, deck: 'invite' } as InviteCard);
+    assert.equal(heading === 'SPECIAL OPPORTUNITY', !!(card.free || card.doubleJoy));
+    assert.ok(!text.join(' ').includes('undefined'));
+    return text.join(' ');
+  });
+  assert.equal(new Set(texts).size, texts.length);
 });

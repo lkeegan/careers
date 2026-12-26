@@ -141,9 +141,10 @@ aside { overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padd
 .stat.cash b { color: var(--cash); } .stat.renown b { color: var(--renown); } .stat.joy b { color: var(--joy); } .stat.salary b { color: var(--salary); }
 .facts { margin: 8px 0 0; font-size: 14px; color: var(--soft); }
 .cards { list-style: none; display: flex; flex-wrap: wrap; gap: 5px; padding: 0; margin: 8px 0 0; }
-.cards li { font-size: 13px; padding: 2px 8px; border-radius: 6px; color: #152d42; }
-.cards .invite { background: var(--invite); }
+.cards li { font-size: 13px; }
+.cards :is(.invite, .knowhow) { padding: 4px 9px; border: 0; border-radius: 6px; font-weight: 400; color: #152d42; text-align: left; }
 .cards .knowhow { background: var(--knowhow); }
+.cards .invite:hover { box-shadow: 0 0 0 2px #fff; }
 
 dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 14px; padding: 24px; width: min(460px, 92vw); }
 dialog::backdrop { background: rgb(8 11 26 / .8); }

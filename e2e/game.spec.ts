@@ -158,6 +158,20 @@ test('a square opens in the middle of the screen and closes again', async ({ tab
   await expect(zoom).toBeHidden();
 });
 
+test('an Opportunity card opens to show its full wording', async ({ table }) => {
+  table.deal(['Ann', 'Bob'], ([ann], game) => {
+    const deck = game.decks.invite;
+    ann.cards.push(...deck.splice(deck.findIndex((k) => k.doubleJoy), 1));
+  });
+  const page = await table.open('Ann');
+  const zoom = page.locator('#zoom');
+  await page.locator('#me').getByRole('button', { name: 'Portsmouth Pride' }).click();
+  await expect(page.getByRole('dialog', { name: 'SPECIAL OPPORTUNITY to go to Sea on the 4-masted schooner' })).toBeVisible();
+  await expect(zoom.getByText('May save or sell.')).toBeVisible();
+  await page.mouse.click(5, 5);
+  await expect(zoom).toBeHidden();
+});
+
 test('winning opens a party that only a new game ends', async ({ table }) => {
   table.deal(['Ann', 'Bob'], ([ann], game) => {
     Object.assign(ann, { pos: { ring: 9 }, cash: 30000, renown: 20, joy: 20 });

@@ -10,7 +10,8 @@ import { $, button, h, write } from './dom.ts';
 import { send } from './net.ts';
 import { showDice } from './playback.ts';
 import { game, room } from './session.ts';
-import type { PathId, Pending, Player, RingSpace } from '../types.ts';
+import { zoomCard } from './zoom.ts';
+import type { Card, PathId, Pending, Player, RingSpace } from '../types.ts';
 
 export function showSpace(space: RingSpace) {
   const career = Object.values(content.paths).find((path) => path.spaces.some((x) => x === space));
@@ -86,10 +87,18 @@ function playerCard(p: Player, i: number) {
       stat('Happiness ♥', p.joy, 'joy', goal?.joy),
       stat('Salary', money(p.salary), 'salary')),
     h('p', { className: 'facts', textContent: facts.join(' · ') }),
-    p.cards.length > 0 && h('ul', { className: 'cards' }, ...p.cards.map((k) => h('li', { className: k.deck, textContent: describeCard(content, k) }))),
+    p.cards.length > 0 && h('ul', { className: 'cards' }, ...p.cards.map(cardItem)),
     seatNote(i));
   card.style.setProperty('--player', COLOURS[i]);
   return card;
+}
+
+/** Opportunity cards can be opened to read everything printed on them. */
+function cardItem(card: Card) {
+  const text = describeCard(content, card);
+  if (card.deck !== 'invite') return h('li', { className: card.deck, textContent: text });
+  const open = button(text, () => zoomCard($('zoom'), card, open), 'invite');
+  return h('li', {}, open);
 }
 
 function seatNote(i: number) {

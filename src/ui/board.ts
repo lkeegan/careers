@@ -2,7 +2,7 @@ import * as printed from '../content/printed.ts';
 import { drawings } from './illustrations.ts';
 import { reducedMotion } from './motion.ts';
 import { withSymbols } from './symbols.ts';
-import type { Content, Effect, EffectSpace, PathId, Player, Position, RingSpace } from '../types.ts';
+import type { Content, Effect, EffectSpace, InviteCard, PathId, Player, Position, RingSpace } from '../types.ts';
 
 export const COLOURS = ['#ff8a5c', '#5cc8ff', '#b7e36a', '#e79bff', '#ffd84d', '#6fe0c0'];
 export const ink = '#231f1b';
@@ -302,6 +302,16 @@ export function squarePreview(c: Content, pos: Position, full = false) {
   }
   if (full) fullFace(svg, c, pos);
   return svg;
+}
+
+/** An Opportunity card with everything the original says. */
+export function cardFace(card: InviteCard) {
+  const [heading, ...text] = printed.opportunity(card);
+  const face = el('svg', { 'aria-hidden': 'true', viewBox: '-132 -82 264 164' });
+  face.append(box(260, 160, '#f6c77c', 10));
+  print(face, heading, -54, 25, 236, ink, 900);
+  printText(face, text.map((text) => ({ text })), [-36, 72], 236, 19);
+  return { face, label: `${heading} ${text.join(' ')}` };
 }
 
 /** How far this screen has turned the board, in degrees clockwise. Kept between games. */

@@ -46,7 +46,8 @@ type InviteKind = { free?: boolean; doubleJoy?: boolean; steps?: undefined } &
   ({ kind: 'path'; path: PathId } | { kind: 'any'; path?: undefined } | { kind: 'holiday'; path?: undefined });
 
 /** What is printed on a card. */
-export type CardFace = (KnowhowKind & { deck: 'knowhow' }) | (InviteKind & { deck: 'invite' });
+export type InviteCard = InviteKind & { deck: 'invite' };
+export type CardFace = (KnowhowKind & { deck: 'knowhow' }) | InviteCard;
 export type Card = CardFace & { id: string; drawn?: number };
 
 export interface Content {
