@@ -10,6 +10,8 @@ const paper = '#fff2da';
 const red = '#c83325';
 const gold = '#e78a15';
 const blue = '#1e5982';
+const yellow = '#f6c77c'; // Opportunity
+const pink = '#efa48c'; // Experience, and squares that cost money
 type Attributes = Record<string, string | number>;
 export const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Attributes = {}, ...kids: (Node | string)[]) => {
   const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -18,8 +20,8 @@ export const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Attribut
   return n;
 };
 export const group = (x: number, y: number, angle = 0) => el('g', { transform: `translate(${x} ${y}) rotate(${angle})` });
-const box = (w: number, h: number, fill: string, r = 0) => el('rect', {
-  x: -w / 2, y: -h / 2, width: w, height: h, fill, rx: r, stroke: ink, 'stroke-width': 2.5,
+const box = (w: number, h: number, fill: string) => el('rect', {
+  x: -w / 2, y: -h / 2, width: w, height: h, fill, stroke: ink, 'stroke-width': 2.5,
 });
 let ruler: CanvasRenderingContext2D | undefined;
 function measure(str: string, size: number, weight: number) {
@@ -104,7 +106,7 @@ const labels: Record<PathId, [x: number, y: number, title: string]> = {
 };
 interface Point { x: number; y: number }
 interface Lane { steps: Point[]; start: number; exit: number }
-export interface Layout { ring: Point[]; lanes: Record<PathId, Lane> }
+interface Layout { ring: Point[]; lanes: Record<PathId, Lane> }
 /** Where a square is, and which way up it is printed. */
 export interface Place { pos: Position; spot: Point; angle: number }
 export interface Board { svg: SVGSVGElement; tokens: SVGGElement; lay: Layout }
@@ -144,7 +146,7 @@ const captions: Record<number, string[]> = {
 };
 const isOpportunity = (s: RingSpace, i: number) => !s.corner && !s.entrance && !captions[i];
 const ringBox = (s: RingSpace, i: number) => box(s.corner ? 300 : 200, 300,
-  s.corner ? '#b4c6d0' : isOpportunity(s, i) ? '#f6c77c' : s.entrance ? paper : '#efa48c');
+  s.corner ? '#b4c6d0' : isOpportunity(s, i) ? yellow : s.entrance ? paper : pink);
 function outside(g: SVGElement, c: Content, s: RingSpace, i: number, preview = false) {
   g.append(ringBox(s, i));
   if (isOpportunity(s, i)) {
@@ -264,20 +266,21 @@ function arrows(svg: SVGElement, ring: Point[], lane: Lane, id: PathId) {
   svg.append(entry, arrow);
 }
 
-/** The same square with everything the original board says. */
-function fullFace(g: SVGElement, c: Content, pos: Position) {
+/** The same face with everything the original board says. */
+export function fullFace(c: Content, pos: Position) {
+  const g = el('g');
   if (pos.path) {
     const space = c.paths[pos.path].spaces[pos.step];
     const [fill, ...others] = new Set(space.effects.map((e) => reward(e)[1]));
     g.append(box(100, 100, paper));
     printText(g, [{ text: space.name }, { text: printed.paths[pos.path][pos.step], weight: 850, fill: others.length ? ink : fill }],
       [-45, 45], 86, 15);
-    return;
+    return g;
   }
   const space = c.ring[pos.ring];
   const text = printed.ring[pos.ring];
   // Opportunity Knocks and Payday already fit.
-  if (!text || !pos.ring) { outside(g, c, space, pos.ring, true); return; }
+  if (!text || !pos.ring) { outside(g, c, space, pos.ring, true); return g; }
   g.append(ringBox(space, pos.ring));
   const width = space.corner ? 272 : 180;
   const panel = group(0, 0);
@@ -287,20 +290,20 @@ function fullFace(g: SVGElement, c: Content, pos: Position) {
   print(panel, heading, -122, 27, width, ink, 900);
   if (!space.entrance) picture(panel, pos.ring, -70, .95);
   printText(panel, paragraphs.map((text) => ({ text })), [space.entrance ? -95 : -32, 142], width, 21);
+  return g;
 }
 
 // Redraw the printed face upright, without the pawn, route arrows or board rotation.
-export function squarePreview(c: Content, pos: Position, full = false) {
+export function squarePreview(c: Content, pos: Position) {
   const svg = el('svg', { 'aria-hidden': 'true' });
   if (pos.path) {
     svg.setAttribute('viewBox', '-52 -52 104 104');
-    if (!full) inside(svg, c.paths[pos.path].spaces[pos.step], [], 0, 0);
+    inside(svg, c.paths[pos.path].spaces[pos.step], [], 0, 0);
   } else {
     const space = c.ring[pos.ring];
     svg.setAttribute('viewBox', space.corner ? '-152 -152 304 304' : '-102 -152 204 304');
-    if (!full) outside(svg, c, space, pos.ring, true);
+    outside(svg, c, space, pos.ring, true);
   }
-  if (full) fullFace(svg, c, pos);
   return svg;
 }
 
@@ -309,7 +312,7 @@ export function cardFace(card: CardFace) {
   const [heading, ...text] = printed.card(card);
   const label = `${heading} ${text.join(' ')}`;
   const face = el('svg', { 'aria-hidden': 'true', viewBox: '-132 -82 264 164' });
-  face.append(box(260, 160, card.deck === 'invite' ? '#f6c77c' : '#efa48c'));
+  face.append(box(260, 160, card.deck === 'invite' ? yellow : pink));
   print(face, heading, -54, 25, 236, ink, 900);
   if (card.deck === 'knowhow') {
     // The number is printed much larger than the words around it.

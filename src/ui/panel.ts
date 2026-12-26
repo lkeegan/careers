@@ -61,9 +61,7 @@ function playerCard(p: Player, i: number) {
     h('b', { textContent: target == null ? value : `${value}/${target}` }),
     h('span', { textContent: label }));
   const done = (Object.entries(p.experience) as [PathId, number][]).map(([k, n]) => `${content.paths[k].name}${n > 1 ? ` ×${n}` : ''}`);
-  const facts = [
-    p.degree && `${DEGREES[p.degree]} degree`, ...done, p.skip > 0 && 'misses next turn',
-  ].filter(Boolean);
+  const facts = [p.degree && `${DEGREES[p.degree]} degree`, ...done, p.skip > 0 && 'misses next turn'].filter(Boolean);
   const card = h('section', { className: `player${i === game().active ? ' active' : ''}` },
     h('h3', { textContent: `${p.name}${you ? ' (you)' : ''}` }),
     h('div', { className: goal ? 'stats with-targets' : 'stats' },

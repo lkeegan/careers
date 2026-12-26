@@ -1,7 +1,7 @@
 // Enlarging a square or a card. It grows out of its place on the screen, and any
 // click or key puts it back.
 
-import { cardFace, el, squarePreview, turn, turned } from './board.ts';
+import { cardFace, fullFace, squarePreview, turn, turned } from './board.ts';
 import { reducedMotion } from './motion.ts';
 import type { Board, Place } from './board.ts';
 import type { Timing } from './motion.ts';
@@ -66,7 +66,7 @@ export function zoomSquare(dialog: HTMLDialogElement, content: Content, board: B
 
   const square = squarePreview(content, pos);
   // The full wording fades in over the shorter version as the square grows.
-  const full = el('g', {}, ...squarePreview(content, pos, true).childNodes);
+  const full = fullFace(content, pos);
   square.append(full);
   const face = square.viewBox.baseVal;
   enlarge(dialog, square, {

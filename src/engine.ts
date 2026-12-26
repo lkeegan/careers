@@ -590,6 +590,5 @@ export function viewFor(state: GameState, player: number): GameView {
   if (s.winner === null) s.players.forEach((p, i) => {
     if (i !== player) p.goal = null;
   });
-  // Pages opened before 27 December 2026 still expect a log.
-  return Object.assign(s, { log: [] });
+  return s;
 }
