@@ -10,6 +10,7 @@ const paper = '#fff2da';
 const red = '#c83325';
 const gold = '#e78a15';
 const blue = '#1e5982';
+const grey = '#b4c6d0';
 const yellow = '#f6c77c'; // Opportunity
 const pink = '#efa48c'; // Experience, and squares that cost money
 type Attributes = Record<string, string | number>;
@@ -153,7 +154,7 @@ function outside(c: Content, i: number, upright: boolean) {
   const s = c.ring[i];
   const text = printed.ring[i];
   const g = el('g');
-  g.append(box(s.corner ? 300 : 200, 300, s.corner ? '#b4c6d0' : s.entrance ? paper : text ? pink : yellow));
+  g.append(box(s.corner ? 300 : 200, 300, s.corner ? grey : s.entrance ? paper : text ? pink : yellow));
   if (!text) {
     printLines(g, ['OPPORTUNITY', 'KNOCKS'], (j) => -20 + 42 * j, 34, 177, { weight: 900, squeeze: .7 });
     return g;
@@ -176,11 +177,11 @@ function outside(c: Content, i: number, upright: boolean) {
     const panel = el('g', s.corner ? { class: 'diagonal' } : {});
     g.append(panel);
     // Keep clear of the arrows that point in from above.
-    const top = s.entrance ? -104 : i === c.paths.university.exit ? -86 : -122;
-    const width = s.corner ? 272 : s.entrance ? 172 : 180;
+    const top = s.entrance ? -104 : i === c.paths.university.exit ? -78 : -122;
+    const width = s.corner ? 272 : 180;
     print(panel, heading, top, 27, width, ink, 900);
     if (!s.entrance) picture(panel, i, top + 52, .95);
-    printText(panel, paragraphs, [top + (s.entrance ? 22 : 90), 142], s.corner ? 272 : 180, 21);
+    printText(panel, paragraphs, [top + (s.entrance ? 22 : 90), 142], width, 21);
   }
   return g;
 }
@@ -205,10 +206,11 @@ function inside(c: Content, path: PathId, step: number, steps: Point[] = [], ang
   const space = c.paths[path].spaces[step];
   const [fill, ...others] = new Set(space.effects.map(colour));
   const face = group(0, 0, angle);
-  // Keep clear of the arrows at either end of University and at the start of the rest.
-  const top = path === 'university' && step === c.paths[path].spaces.length - 1 ? -34 : -44;
+  // Keep clear of the arrows into the first square and out of the last one.
+  const last = step === steps.length - 1;
+  const bottom = last ? 34 : steps.length && !step ? 40 : 44;
   printText(face, [{ text: space.name }, { text: printed.paths[path][step], weight: 850, fill: others.length ? ink : fill }],
-    [top, step ? 44 : 40], bends(steps, step) ? 78 : 84, 15);
+    [-44, bottom], last || bends(steps, step) ? 78 : 84, 15);
   const g = el('g');
   g.append(tile(steps, step), face);
   return g;
@@ -233,21 +235,25 @@ function centre(svg: SVGElement) {
   printLines(g, ['MONEY', 'FAME', 'HAPPINESS'], (j) => 75 + 28 * j, 19, 140);
 }
 
-function arrows(svg: SVGElement, ring: Point[], lane: Lane, id: PathId) {
+function arrows(svg: SVGElement, lane: Lane, id: PathId) {
   const first = lane.steps[0], last = lane.steps.at(-1)!;
   const entry = group(first.x, first.y, 90 * Math.floor(lane.start / 8));
   entry.append(el('path', { d: 'M0 42L-16 63H-7V76H7V63H16Z', fill: ink, stroke: paper, 'stroke-width': 3 }));
-  const target = ring[lane.exit];
-  const dx = target.x - last.x, dy = target.y - last.y;
-  // The graduation arrow sits diagonally above the printed Food Bills heading.
+  // As on the original, the back corner of an exit arrow touches the side of the
+  // last square, and the arrow points down across the corner of that square.
   const graduation = id === 'university';
-  const arrow = el('g', { transform: graduation ? 'translate(296 1297) rotate(135) scale(.92)'
-    : `translate(${last.x + dx * .45} ${last.y + dy * .45}) rotate(${Math.atan2(dy, dx) * 180 / Math.PI}) scale(.7)` });
-  arrow.append(el('path', { d: 'M-48 -22H29V-34L67 0 29 34V22H-48Z', fill: '#ebae8c', stroke: ink, 'stroke-width': 3 }));
-  const label = group(-4, 0, dx < 0 ? 180 : 0);
-  printLines(label, graduation ? ['SALARY', '+ £2,000'] : ['COLLECT', 'EXPERIENCE'], (j) => -8 + 17 * j, 15, 76);
+  const [height, length, width] = graduation ? [44, 100, 56] : [27, 95, 37];
+  const head = length - 34, middle = -width / 2;
+  const exit = group(last.x, last.y, 90 * Math.floor(lane.exit / 8));
+  const arrow = group(50, 50 - height, 125);
+  arrow.append(el('path', { d: `M0 0H${head}V15L${length} ${middle}L${head} ${-width - 15}V${-width}H0Z`,
+    fill: graduation ? grey : '#ebae8c', stroke: ink, 'stroke-width': 3 }));
+  const label = group(length * .4, middle, 180);
+  const words = graduation ? ['INCREASE', 'SALARY BY', '£2,000'] : ['COLLECT', 'EXPERIENCE'];
+  printLines(label, words, (j) => (j - (words.length - 1) / 2) * 15, 13, 66);
   arrow.append(label);
-  svg.append(entry, arrow);
+  exit.append(arrow);
+  svg.append(entry, exit);
 }
 
 /** The printed face of a square, without the pawn, route arrows or board rotation. */
@@ -352,7 +358,7 @@ export function drawBoard(c: Content, onOpen: (space: RingSpace, place: Place) =
     c.paths[id].spaces.forEach((space, i) => spaceGroup(space, { path: id, step: i }, lane.steps[i], angle).append(...inside(c, id, i, lane.steps, angle).childNodes));
   }
   const details = el('g', { 'pointer-events': 'none' });
-  for (const [id, lane] of entries(lay.lanes)) arrows(details, lay.ring, lane, id);
+  for (const [id, lane] of entries(lay.lanes)) arrows(details, lane, id);
   svg.append(details);
   const tokens = el('g', { 'pointer-events': 'none' });
   svg.append(tokens);
