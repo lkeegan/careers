@@ -100,7 +100,18 @@ body:has(#lobby:not([hidden])) { background: radial-gradient(ellipse at top, #34
 
 #game { display: grid; grid-template-columns: minmax(0, 1fr) 360px; height: 100dvh; }
 #table { container-type: inline-size; position: relative; align-self: center; justify-self: center; aspect-ratio: 1; width: 100%; max-width: 100dvh; }
-#turn-board { position: absolute; z-index: 1; top: 4px; left: 4px; width: 38px; height: 38px; padding: 0; border-radius: 50%; font-size: 22px; line-height: 1; box-shadow: 0 2px 8px #0008; }
+/* The rotate button sits in the top left of the screen, or on the nearest plain patch
+   of the board if there is less than 46px spare around it. */
+#turn-board {
+  --side: min(100dvh, 100vw - 360px);
+  --spare: calc((100vw - 360px - 100dvh) / 2);
+  --free: max(var(--spare), -1 * var(--spare));
+  --inside: calc((46px - var(--free)) * 999);
+  position: absolute; z-index: 1;
+  top: calc(4px + clamp(0px, var(--inside), var(--side) * .148 + max(0px, -1 * var(--spare))));
+  left: calc(4px + clamp(0px, var(--inside), var(--side) * .148 + max(0px, var(--spare))));
+  width: 38px; height: 38px; padding: 0; border-radius: 50%; font-size: 22px; line-height: 1; box-shadow: 0 2px 8px #0008;
+}
 #turn { overflow-wrap: anywhere; font-size: 25px; margin-bottom: 12px; }
 .die {
   display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr);

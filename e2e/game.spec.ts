@@ -149,7 +149,8 @@ test('a square opens in the middle of the screen and closes again', async ({ tab
   const zoom = page.locator('#zoom');
   await page.getByRole('button', { name: 'Park Bench' }).click();
   await expect(zoom).toBeVisible();
-  await expect(zoom.getByText('Unemployed')).toBeVisible();
+  // The upright layout covers the diagonal one from the board.
+  await expect(zoom.getByText('Unemployed').last()).toBeVisible();
   await expect.poll(async () => {
     const box = await zoom.locator('svg').boundingBox();
     const { width, height } = page.viewportSize()!;

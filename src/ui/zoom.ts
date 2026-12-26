@@ -1,7 +1,7 @@
 // Enlarging a square or a card. It grows out of its place on the screen, and any
 // click or key puts it back.
 
-import { cardFace, fullFace, squarePreview, turn, turned } from './board.ts';
+import { cardFace, squareFace, turn, turned } from './board.ts';
 import { reducedMotion } from './motion.ts';
 import type { Board, Place } from './board.ts';
 import type { Timing } from './motion.ts';
@@ -64,19 +64,20 @@ export function zoomSquare(dialog: HTMLDialogElement, content: Content, board: B
   const scale = from.width / width;
   const at = turned(spot);
 
-  const square = squarePreview(content, pos);
-  // The full wording fades in over the shorter version as the square grows.
-  const full = fullFace(content, pos);
-  square.append(full);
+  const corner = pos.path ? undefined : content.ring[pos.ring].corner;
+  const square = squareFace(content, pos, !corner);
+  // Corners are printed diagonally. Their faces turn within the box while an
+  // upright layout fades in over them.
+  const upright = squareFace(content, pos).firstElementChild!;
+  if (corner) square.append(upright);
   const face = square.viewBox.baseVal;
   enlarge(dialog, square, {
     x: from.left + (at.x - x) * scale, y: from.top + (at.y - y) * scale, width: face.width * scale, angle: shortest(angle + turn),
     // Small career squares would look clumsy filling the screen.
-  }, Math.min(820, face.height * 5), label, [
-    [full, { opacity: [0, 1] }],
-    // Corner squares are printed diagonally, so their faces turn within the box.
+  }, Math.min(820, face.height * 5), label, corner ? [
+    [upright, { opacity: [0, 1] }],
     ...[...square.querySelectorAll('.diagonal')].map((part): Extra => [part, { transform: ['rotate(-45deg)', 'rotate(0deg)'] }]),
-  ]);
+  ] : []);
 }
 
 /** Lift a card out of a player's hand. */

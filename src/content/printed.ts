@@ -1,10 +1,8 @@
-// The full wording printed on the original board and cards, shown when a square or
-// card is enlarged.
-// The board itself uses shorter versions, to stay readable at a small size.
+// The wording printed on the original board and cards.
 
 import type { CardFace, PathId } from '../types.ts';
 
-/** Outside squares that say more than the board has room for: a heading, then paragraphs. */
+/** Outside squares: a heading, then paragraphs. The rest just say Opportunity Knocks. */
 export const ring: Record<number, [heading: string, ...text: string[]]> = {
   0: ['PAYDAY', 'Collect Salary as you pass…', 'Collect DOUBLE if you land here.', '←  START HERE  ←'],
   2: ['PAY TAXES HERE', 'If salary is £3,000 or less… pay 10%… of 1 year’s salary.', '£3,001 to £9,999… pay 50%.',

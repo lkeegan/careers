@@ -3,7 +3,7 @@
 import content from '../content/careers.ts';
 import { spaceAt } from '../engine.ts';
 import { act, moveButtons, stopWaiting } from './actions.ts';
-import { squarePreview } from './board.ts';
+import { squareFace } from './board.ts';
 import { askBankruptcy, offerCard, openDeal } from './deals.ts';
 import { describeSpace, landingResults } from './describe.ts';
 import { holdOpen } from './dialogs.ts';
@@ -50,7 +50,7 @@ export function showLanding(before?: RoomView) {
   dialog.replaceChildren(
     h('p', { className: 'landing-caption', textContent: heading }),
     h('h2', { id: 'landing-title', textContent: space.name }),
-    squarePreview(content, pos),
+    squareFace(content, pos),
     h('p', { textContent: describeSpace(content, space) }),
     ...results.map((textContent) => h('div', { className: 'landing-result', textContent })),
     ...(pending ? [h('p', { className: 'landing-prompt', textContent: prompt() })] : []),

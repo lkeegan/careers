@@ -2,7 +2,7 @@ import * as printed from '../content/printed.ts';
 import { drawings } from './illustrations.ts';
 import { reducedMotion } from './motion.ts';
 import { withSymbols } from './symbols.ts';
-import type { CardFace, Content, Effect, EffectSpace, PathId, Player, Position, RingSpace } from '../types.ts';
+import type { CardFace, Content, Effect, PathId, Player, Position, RingSpace, Stat } from '../types.ts';
 
 export const COLOURS = ['#ff8a5c', '#5cc8ff', '#b7e36a', '#e79bff', '#ffd84d', '#6fe0c0'];
 export const ink = '#231f1b';
@@ -24,10 +24,17 @@ const box = (w: number, h: number, fill: string) => el('rect', {
   x: -w / 2, y: -h / 2, width: w, height: h, fill, stroke: ink, 'stroke-width': 2.5,
 });
 let ruler: CanvasRenderingContext2D | undefined;
+const widths = new Map<string, number>();
+/** The width of some text. Measured once, as widths grow in step with the size. */
 function measure(str: string, size: number, weight: number) {
-  ruler ??= document.createElement('canvas').getContext('2d')!;
-  ruler.font = `${Math.min(900, Math.round(weight / 100) * 100)} ${size}px 'Arial Narrow', 'Liberation Sans', Arial, sans-serif`;
-  return ruler.measureText(str).width;
+  const key = `${weight} ${str}`;
+  let width = widths.get(key);
+  if (width === undefined) {
+    ruler ??= document.createElement('canvas').getContext('2d')!;
+    ruler.font = `${Math.min(900, Math.round(weight / 100) * 100)} 100px 'Arial Narrow', 'Liberation Sans', Arial, sans-serif`;
+    widths.set(key, width = ruler.measureText(str).width / 100);
+  }
+  return width * size;
 }
 // Every line shares one size and letter shape, chosen so that the longest fits.
 // Letters are narrowed as far as squeeze allows before the size is reduced.
@@ -45,41 +52,54 @@ function printLines(g: SVGElement, lines: string[], place: (line: number) => num
 }
 const print = (g: SVGElement, str: string, y: number, size: number, width: number, fill?: string, weight?: number) =>
   printLines(g, [str], () => y, size, width, { fill, weight, squeeze: .6 });
-function wrap(text: string, size: number, weight: number, width: number) {
-  const lines: string[] = [];
-  // Numbers stay with their hearts and stars.
-  for (const word of text.replace(/ (?=[♥★]|½$)/g, '\u00a0').split(' ')) {
-    const longer = `${lines.at(-1)} ${word}`;
-    if (lines.length && measure(longer, size, weight) <= width) lines[lines.length - 1] = longer;
-    else lines.push(word);
-  }
-  return lines;
-}
-// Wrapped paragraphs, centred between two heights in the largest letters that fit.
 interface Paragraph { text: string; fill?: string; weight?: number }
-function printText(g: SVGElement, paragraphs: Paragraph[], [top, bottom]: [number, number], width: number, largest: number) {
-  for (let size = largest; ; size -= .5) {
-    const wrapped = paragraphs.map(({ text, weight = 600 }) => {
-      let lines = wrap(text, size, weight, width);
-      // Even out the lines, rather than leaving a word alone on the last one.
-      for (let narrow = width - 4; narrow > width / 2; narrow -= 4) {
-        const even = wrap(text, size, weight, narrow);
-        if (even.length > lines.length || even.some((line) => measure(line, size, weight) > narrow)) break;
-        lines = even;
+interface Line extends Paragraph { y: number }
+/** Wrap paragraphs downwards from a height, where the room may depend on how far down a line reaches. */
+function wrap(paragraphs: Paragraph[], size: number, top: number, room: (bottom: number) => number) {
+  const height = size * 1.15;
+  const placed: Line[] = [];
+  let fits = true;
+  let y = top;
+  for (const { text, fill, weight = 600 } of paragraphs) {
+    // Numbers stay with their hearts and stars.
+    const words = text.replace(/ (?=[♥★]|½$)/g, '\u00a0').split(' ');
+    const within = (inset: number) => {
+      const lines = [''];
+      let ok = true;
+      for (const word of words) {
+        const width = () => room(y + lines.length * height) - inset;
+        const longer = lines.at(-1) ? `${lines.at(-1)} ${word}` : word;
+        if (longer === word || measure(longer, size, weight) <= width()) lines[lines.length - 1] = longer;
+        else lines.push(word);
+        ok &&= measure(lines.at(-1)!, size, weight) <= width();
       }
-      return lines;
-    });
-    const line = size * 1.15, gap = size * .35;
-    const height = wrapped.flat().length * line + (wrapped.length - 1) * gap;
-    if (height > bottom - top && size > 5) continue;
-    let y = (top + bottom - height + line) / 2;
-    wrapped.forEach((lines, i) => {
-      const from = y;
-      printLines(g, lines, (j) => from + j * line, size, width, paragraphs[i]);
-      y += lines.length * line + gap;
-    });
-    return;
+      return { lines, ok };
+    };
+    let best = within(0);
+    fits &&= best.ok;
+    // Even out the lines, rather than leaving a word alone on the last one.
+    for (let inset = 4; best.ok; inset += 4) {
+      const even = within(inset);
+      if (!even.ok || even.lines.length > best.lines.length) break;
+      best = even;
+    }
+    for (const line of best.lines) {
+      placed.push({ text: line, fill, weight, y: y + height / 2 });
+      y += height;
+    }
+    y += size * .35;
   }
+  return { placed, fits, bottom: y - size * .35 };
+}
+/** Print paragraphs between two heights in the largest letters that fit. */
+function printText(g: SVGElement, paragraphs: Paragraph[], [top, bottom]: [number, number], room: number | ((bottom: number) => number), largest: number) {
+  const width = typeof room === 'number' ? () => room : room;
+  let size = largest;
+  let text = wrap(paragraphs, size, top, width);
+  while ((!text.fits || text.bottom > bottom) && size > 5) text = wrap(paragraphs, size -= .5, top, width);
+  // Centre the block, unless it has been shaped to fit where it is.
+  const down = typeof room === 'number' ? (bottom - text.bottom) / 2 : 0;
+  for (const { text: line, y, ...style } of text.placed) printLines(g, [line], () => y + down, size, width(y), style);
 }
 function picture(g: SVGElement, id: string | number, y: number, scale = 1) {
   g.append(el('path', { d: drawings[id], transform: `translate(0 ${y}) scale(${scale}) translate(-50 -35)`,
@@ -129,105 +149,69 @@ export function layout(c: Content): Layout {
   return { ring, lanes };
 }
 
-const captions: Record<number, string[]> = {
-  0: ['Collect salary as you pass', 'DOUBLE if you land here', '←  START HERE  ←'],
-  2: ['Pay tax on salary', 'Up to £3,000 · 10%', '£3,001–9,999 · 50%', '£10,000 or over · 90%', 'Pay in CASH'],
-  6: ['Spend up to one', 'year’s salary.', '1 ♥ per £1,000', 'Lose 1 ♥ for', 'just looking.'],
-  8: ['Roll 5 or LESS', 'or pay the doctor', 'half your salary.'],
-  10: ['Pay ¼ of your', 'cash on hand', 'for groceries.'],
-  13: ['Buy up to 2 pictures', 'at £3,000 each.', 'Roll one die for', '★ per picture.'],
-  16: ['Roll 7, 11 or doubles', 'or spend half your', 'cash on a new suit.'],
-  18: ['Pay ½ your salary', 'for this year’s', 'house payment.', 'Pay in CASH.'],
-  21: ['Roll one die.', 'Pay 10% of your', 'cash for each', 'point thrown.'],
-  24: ['Score 4 ♥ on arrival.', 'Stay for 2 ♥ on a', 'roll of 7 or less.'],
-  26: ['Buy at £3,000', 'per block. Roll', 'once per block.', 'Collect £1,000', 'per pip.'],
-  29: ['Buy a yacht', '£2,000 · 4 ♥', '£8,000 · 8 ♥', '£16,000 · 12 ♥'],
-  31: ['Buy a statue', '£4,000 · 4 ★', '£8,000 · 10 ★', '£12,000 · 16 ★'],
-};
-const isOpportunity = (s: RingSpace, i: number) => !s.corner && !s.entrance && !captions[i];
-const ringBox = (s: RingSpace, i: number) => box(s.corner ? 300 : 200, 300,
-  s.corner ? '#b4c6d0' : isOpportunity(s, i) ? yellow : s.entrance ? paper : pink);
-function outside(g: SVGElement, c: Content, s: RingSpace, i: number, preview = false) {
-  g.append(ringBox(s, i));
-  if (isOpportunity(s, i)) {
+function outside(c: Content, i: number, upright: boolean) {
+  const s = c.ring[i];
+  const text = printed.ring[i];
+  const g = el('g');
+  g.append(box(s.corner ? 300 : 200, 300, s.corner ? '#b4c6d0' : s.entrance ? paper : text ? pink : yellow));
+  if (!text) {
     printLines(g, ['OPPORTUNITY', 'KNOCKS'], (j) => -20 + 42 * j, 34, 177, { weight: 900, squeeze: .7 });
-  } else if (s.entrance) {
-    const path = c.paths[s.entrance];
-    print(g, 'MAY ' + s.name.toUpperCase(), -86, 26, 180, ink, 900);
-    const degree = path.degrees === 'any' ? 'Any degree' : path.degrees && path.degrees[0] + ' degree';
-    // Longer degrees take two lines, so they do not shrink the rest.
-    const requirement = !degree ? [] : degree.length > 12 ? [path.degrees![0].toUpperCase(), 'DEGREE or'] : [degree.toUpperCase() + ' or'];
-    const lines = s.entrance === 'university'
-      ? ['Pay £500 tuition.', 'Earn a degree', 'and £2,000 raise.', 'Graduates must', 'throw again.']
-      : ['Must have', ...requirement, 'prior experience', 'or pay', '£' + path.fee.toLocaleString('en-GB')];
-    printLines(g, lines, (j) => -29 + 28 * j, 21, 173);
-  } else if (!i) {
-    print(g, 'PAYDAY', -40, 62, 244, ink, 950);
-    const lines = preview ? printed.ring[i].slice(1) : captions[i];
+    return g;
+  }
+  const [heading, ...lines] = text;
+  const paragraphs = lines.map((text) => ({ text }));
+  if (!i) {
+    print(g, heading, -40, 62, 244, ink, 950);
     printLines(g, lines.slice(0, 2), (j) => [-97, 23][j], 22, 256);
     print(g, lines[2], 92, 29, 256);
-  } else {
-    const panel = group(0, 0, s.corner && !preview ? -45 : 0);
-    if (s.corner) panel.setAttribute('class', 'diagonal');
+  } else if (s.corner && !upright) {
+    // Printed diagonally, with shorter lines towards the outer corner.
+    const panel = group(0, 0, -45);
+    panel.setAttribute('class', 'diagonal');
     g.append(panel);
-    const w = s.corner ? 196 : i === 10 ? 132 : 178;
-    print(panel, s.name.toUpperCase(), -100, 27, w, ink, 900);
-    picture(panel, i, -42, 1.12);
-    printLines(panel, captions[i], (j) => 19 + j * 25, 21, w);
+    picture(panel, i, -108, .95);
+    print(panel, heading, -56, 27, 270, ink, 900);
+    printText(panel, paragraphs, [-36, 185], (bottom) => 2 * (200 - Math.max(40, Math.abs(bottom))), 21);
+  } else {
+    const panel = el('g', s.corner ? { class: 'diagonal' } : {});
+    g.append(panel);
+    // Keep clear of the arrows that point in from above.
+    const top = s.entrance ? -104 : i === c.paths.university.exit ? -86 : -122;
+    const width = s.corner ? 272 : s.entrance ? 172 : 180;
+    print(panel, heading, top, 27, width, ink, 900);
+    if (!s.entrance) picture(panel, i, top + 52, .95);
+    printText(panel, paragraphs, [top + (s.entrance ? 22 : 90), 142], s.corner ? 272 : 180, 21);
   }
+  return g;
 }
 
-type Label = [text: string, colour: string];
-const units: Record<string, Label> = { joy: ['♥', red], renown: ['★', gold], cash: ['£', blue], salary: ['Salary', blue] };
-function reward(e: Effect): Label {
-  switch (e.op) {
-    case 'gain': {
-      const n = e.amount;
-      const [unit, colour] = units[e.what];
-      return [n >= 1000 ? (e.what === 'salary' ? '↑ ' : '') + '£' + n.toLocaleString('en-GB') : n + ' ' + unit, colour];
-    }
-    case 'gainPerPip': return [e.what === 'salary' ? '↑ £1k × die' : '£1k × die', blue];
-    case 'lose': return ['−' + (e.fraction === 1 ? 'all ' : '½ ') + units[e.what][0], ink];
-    case 'draw': return [e.count + (e.deck === 'invite' ? ' Opp.' : ' Exp.'), ink];
-    case 'again': return ['Roll again', ink];
-    case 'missTurn': return ['Miss turn', ink];
-    case 'send': return [e.corner === 'lost' ? 'Park Bench' : 'Hospital', ink];
-    case 'payOr': return ['£2k / Bench', ink];
-    default: throw new Error(`No label for ${e.op}`);
-  }
-}
+const colours: Record<Stat, string> = { joy: red, renown: gold, cash: blue, salary: blue };
+const colour = (e: Effect) => (e.op === 'gain' || e.op === 'gainPerPip' ? colours[e.what] : ink);
 
+/** Whether a lane turns at a step. */
+function bends(steps: Point[], i: number) {
+  const a = steps[i - 1], b = steps[i + 1];
+  return !!a && !!b && a.x !== b.x && a.y !== b.y;
+}
 // Round just the outside corner of each bend, leaving adjoining edges flush.
 function tile(steps: Point[], i: number) {
+  if (!bends(steps, i)) return box(100, 100, paper);
   const p = steps[i], a = steps[i - 1], b = steps[i + 1];
-  if (!a || !b || a.x === b.x || a.y === b.y) return box(100, 100, paper);
   const x = Math.sign(2 * p.x - a.x - b.x), y = Math.sign(2 * p.y - a.y - b.y);
   return el('path', { d: 'M-50 -50H50V6Q50 50 6 50H-50Z', transform: `scale(${x} ${y})`,
     fill: paper, stroke: ink, 'stroke-width': 2.5 });
 }
-function inside(g: SVGElement, space: EffectSpace, steps: Point[], i: number, angle: number) {
+function inside(c: Content, path: PathId, step: number, steps: Point[] = [], angle = 0) {
+  const space = c.paths[path].spaces[step];
+  const [fill, ...others] = new Set(space.effects.map(colour));
   const face = group(0, 0, angle);
-  g.append(tile(steps, i), face);
-  const height = 86 - space.effects.length * 23;
-  // Use longer lines only where they allow much larger text. Keep those clear of
-  // rounded corners and arrows.
-  let lines: string[] = [], size = 0, width = 0, best = 0;
-  for (let limit = 10; limit <= 18; limit++) {
-    const wrapped: string[] = [];
-    for (const word of space.name.split(' ')) {
-      if (wrapped.length && wrapped.at(-1)!.length + word.length < limit) wrapped[wrapped.length - 1] += ' ' + word;
-      else wrapped.push(word);
-    }
-    const line = Math.min(18, height / wrapped.length);
-    const room = limit === 10 ? 84 : 74;
-    const widest = Math.max(...wrapped.map((str) => measure(str, line, 600)));
-    const printed = line * Math.min(1, room / widest / .8);
-    if (printed > best * 1.2) [lines, size, width, best] = [wrapped, line, room, printed];
-  }
-  printLines(face, lines, (j) => -43 + height / 2 + (j - (lines.length - 1) / 2) * size, size, width);
-  const rewards = space.effects.map(reward);
-  printLines(face, rewards.map(([label]) => label), (j) => -31 + height + j * 23, 22, 79,
-    { fill: rewards.map(([, colour]) => colour), weight: 850 });
+  // Keep clear of the arrows at either end of University and at the start of the rest.
+  const top = path === 'university' && step === c.paths[path].spaces.length - 1 ? -34 : -44;
+  printText(face, [{ text: space.name }, { text: printed.paths[path][step], weight: 850, fill: others.length ? ink : fill }],
+    [top, step ? 44 : 40], bends(steps, step) ? 78 : 84, 15);
+  const g = el('g');
+  g.append(tile(steps, step), face);
+  return g;
 }
 
 function centre(svg: SVGElement) {
@@ -257,7 +241,7 @@ function arrows(svg: SVGElement, ring: Point[], lane: Lane, id: PathId) {
   const dx = target.x - last.x, dy = target.y - last.y;
   // The graduation arrow sits diagonally above the printed Food Bills heading.
   const graduation = id === 'university';
-  const arrow = el('g', { transform: graduation ? 'translate(305 1295) rotate(135)'
+  const arrow = el('g', { transform: graduation ? 'translate(296 1297) rotate(135) scale(.92)'
     : `translate(${last.x + dx * .45} ${last.y + dy * .45}) rotate(${Math.atan2(dy, dx) * 180 / Math.PI}) scale(.7)` });
   arrow.append(el('path', { d: 'M-48 -22H29V-34L67 0 29 34V22H-48Z', fill: '#ebae8c', stroke: ink, 'stroke-width': 3 }));
   const label = group(-4, 0, dx < 0 ? 180 : 0);
@@ -266,45 +250,11 @@ function arrows(svg: SVGElement, ring: Point[], lane: Lane, id: PathId) {
   svg.append(entry, arrow);
 }
 
-/** The same face with everything the original board says. */
-export function fullFace(c: Content, pos: Position) {
-  const g = el('g');
-  if (pos.path) {
-    const space = c.paths[pos.path].spaces[pos.step];
-    const [fill, ...others] = new Set(space.effects.map((e) => reward(e)[1]));
-    g.append(box(100, 100, paper));
-    printText(g, [{ text: space.name }, { text: printed.paths[pos.path][pos.step], weight: 850, fill: others.length ? ink : fill }],
-      [-45, 45], 86, 15);
-    return g;
-  }
-  const space = c.ring[pos.ring];
-  const text = printed.ring[pos.ring];
-  // Opportunity Knocks and Payday already fit.
-  if (!text || !pos.ring) { outside(g, c, space, pos.ring, true); return g; }
-  g.append(ringBox(space, pos.ring));
-  const width = space.corner ? 272 : 180;
-  const panel = group(0, 0);
-  if (space.corner) panel.setAttribute('class', 'diagonal');
-  g.append(panel);
-  const [heading, ...paragraphs] = text;
-  print(panel, heading, -122, 27, width, ink, 900);
-  if (!space.entrance) picture(panel, pos.ring, -70, .95);
-  printText(panel, paragraphs.map((text) => ({ text })), [space.entrance ? -95 : -32, 142], width, 21);
-  return g;
-}
-
-// Redraw the printed face upright, without the pawn, route arrows or board rotation.
-export function squarePreview(c: Content, pos: Position) {
-  const svg = el('svg', { 'aria-hidden': 'true' });
-  if (pos.path) {
-    svg.setAttribute('viewBox', '-52 -52 104 104');
-    inside(svg, c.paths[pos.path].spaces[pos.step], [], 0, 0);
-  } else {
-    const space = c.ring[pos.ring];
-    svg.setAttribute('viewBox', space.corner ? '-152 -152 304 304' : '-102 -152 204 304');
-    outside(svg, c, space, pos.ring, true);
-  }
-  return svg;
+/** The printed face of a square, without the pawn, route arrows or board rotation. */
+export function squareFace(c: Content, pos: Position, upright = true) {
+  const size = pos.path ? [104, 104] : c.ring[pos.ring].corner ? [304, 304] : [204, 304];
+  return el('svg', { 'aria-hidden': 'true', viewBox: [-size[0] / 2, -size[1] / 2, ...size].join(' ') },
+    pos.path ? inside(c, pos.path, pos.step) : outside(c, pos.ring, upright));
 }
 
 /** A card with everything the original says. */
@@ -384,7 +334,7 @@ export function drawBoard(c: Content, onOpen: (space: RingSpace, place: Place) =
     svg.append(g);
     return g;
   }
-  c.ring.forEach((space, i) => outside(spaceGroup(space, { ring: i }, lay.ring[i], 90 * Math.floor(i / 8)), c, space, i));
+  c.ring.forEach((space, i) => spaceGroup(space, { ring: i }, lay.ring[i], 90 * Math.floor(i / 8)).append(...outside(c, i, false).childNodes));
   for (const [id, lane] of entries(lay.lanes)) {
     const angle = 90 * Math.floor(lane.start / 8);
     const [x, y, title] = labels[id];
@@ -399,7 +349,7 @@ export function drawBoard(c: Content, onOpen: (space: RingSpace, place: Place) =
     print(heading, title.slice(1).toUpperCase(), 22, 20, 86, ink, 800);
     label.append(heading);
     svg.append(label);
-    c.paths[id].spaces.forEach((space, i) => inside(spaceGroup(space, { path: id, step: i }, lane.steps[i], angle), space, lane.steps, i, angle));
+    c.paths[id].spaces.forEach((space, i) => spaceGroup(space, { path: id, step: i }, lane.steps[i], angle).append(...inside(c, id, i, lane.steps, angle).childNodes));
   }
   const details = el('g', { 'pointer-events': 'none' });
   for (const [id, lane] of entries(lay.lanes)) arrows(details, lay.ring, lane, id);
