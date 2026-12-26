@@ -1,28 +1,53 @@
 // Room rules, kept free of Cloudflare code so they can be tested in node.
 // A seat belongs to whoever holds its secret token. Tokens and rival goals are
 // never sent out: clients only ever see roomView().
-import content from '../content/careers.js';
-import { RuleError, apply, createGame, isGoal, viewFor } from '../engine.js';
+import content from '../content/careers.ts';
+import { RuleError, apply, createGame, isGoal, viewFor } from '../engine.ts';
+import type { Action, Answer, GameState, GameView, Goal, OfferAction } from '../types.ts';
 
 const MAX_SEATS = 6;
 const MAX_OFFERS = 12;
 
 /** An error whose message is safe and useful to show to the player. */
 export class RoomError extends Error {}
-const fail = (message) => { throw new RoomError(message); };
+function fail(message: string): never { throw new RoomError(message); }
 
-export const newRoom = () => ({ phase: 'lobby', seats: [], game: null, moves: 0 });
+interface Seat { name: string; token: string; goal: Goal | null }
+export interface RoomState { phase: 'lobby' | 'game'; seats: Seat[]; game: GameState | null; moves: number }
 
-const seatOf = (room, token) => room.seats.findIndex((s) => s.token === token);
-const toLobby = (room, seats) => Object.assign(room, { phase: 'lobby', game: null, seats });
+/** What one browser is told about the room. `you` is its seat, if it has one. */
+export type RoomView = {
+  type: 'room';
+  moves: number;
+  you: number | null;
+  seats: { name: string; ready: boolean; online: boolean }[];
+} & ({ phase: 'lobby'; game: null } | { phase: 'game'; game: GameView });
+export type ServerMessage = RoomView | { type: 'error'; message: string };
+
+export type ClientMessage =
+  | { type: 'hello'; token: string }
+  | { type: 'join'; name: string }
+  | { type: 'formula'; goal: Goal }
+  | { type: 'unlock' | 'leave' | 'start' | 'again' }
+  | { type: 'act'; action: Action | Answer; moves: number }
+  | { type: 'release' | 'claim'; seat: number }
+  | { type: 'reset'; moves: number };
+/** A message as it arrives, when nothing in it can be trusted yet. */
+export type Untrusted = Record<string, unknown>;
+
+export const newRoom = (): RoomState => ({ phase: 'lobby', seats: [], game: null, moves: 0 });
+
+const seatOf = (room: RoomState, token: string) => room.seats.findIndex((s) => s.token === token);
+const toLobby = (room: RoomState, seats: Seat[]) => Object.assign(room, { phase: 'lobby', game: null, seats });
 const randomInt = () => crypto.getRandomValues(new Int32Array(1))[0];
 
 /** Returns the updated room. `online` is the set of connected tokens. */
-export function handle(room, token, msg, online) {
+export function handle(room: RoomState, token: string, msg: Untrusted, online: Set<string>) {
   const next = structuredClone(room);
   const seat = seatOf(next, token);
   const seated = () => (seat < 0 ? fail('You need a seat for that.') : seat);
-  const inPhase = (phase) => next.phase === phase || fail('The game has moved on.');
+  const seatAt = (i: unknown) => (Number.isInteger(i) ? next.seats[i as number] as Seat | undefined : undefined);
+  const inPhase = (phase: RoomState['phase']) => next.phase === phase || fail('The game has moved on.');
 
   switch (msg.type) {
     case 'join': {
@@ -62,7 +87,7 @@ export function handle(room, token, msg, online) {
       if (next.seats.some((s) => !online.has(s.token))) fail('Remove offline players before starting.');
       if (next.seats.length < 2) fail('You need at least two players.');
       if (!next.seats.every((s) => isGoal(s.goal))) fail('Everyone needs to choose a goal first.');
-      next.game = createGame(content, { players: next.seats.map(({ name, goal }) => ({ name, goal })), seed: randomInt() });
+      next.game = createGame(content, { players: next.seats.map(({ name, goal }) => ({ name, goal: goal! })), seed: randomInt() });
       next.phase = 'game';
       next.moves += 1;
       break;
@@ -72,19 +97,21 @@ export function handle(room, token, msg, online) {
       break;
     case 'release': { // free the seat of someone who can't get back in
       seated();
-      const other = next.seats[msg.seat];
-      if (!other?.token) fail('That seat is already free.');
+      const other = seatAt(msg.seat);
+      if (!other) fail('That seat is already free.');
       if (online.has(other.token)) fail(`${other.name} is still connected.`);
       inPhase('lobby');
-      next.seats.splice(msg.seat, 1);
+      next.seats.splice(next.seats.indexOf(other), 1);
       break;
     }
-    case 'claim':
+    case 'claim': {
       inPhase('game');
       if (seat >= 0) fail('You already have a seat.');
-      if (!Number.isInteger(msg.seat) || !next.seats[msg.seat] || online.has(next.seats[msg.seat].token)) fail('That seat is taken.');
-      next.seats[msg.seat].token = token;
+      const free = seatAt(msg.seat);
+      if (!free || online.has(free.token)) fail('That seat is taken.');
+      free.token = token;
       break;
+    }
     case 'reset':
       inPhase('game');
       seated();
@@ -94,7 +121,7 @@ export function handle(room, token, msg, online) {
     case 'again':
       inPhase('game');
       seated();
-      if (next.game.winner === null) fail('This game is still going.');
+      if (next.game!.winner === null) fail('This game is still going.');
       toLobby(next, next.seats.filter((s) => online.has(s.token)).map((s) => ({ ...s, goal: null })));
       break;
     default: fail('Unknown request.');
@@ -102,36 +129,38 @@ export function handle(room, token, msg, online) {
   return next;
 }
 
-function play(room, seat, msg) {
-  const a = msg.action ?? {};
-  let action;
+function play(room: RoomState, seat: number, msg: Untrusted) {
+  const game = room.game!;
+  // The engine refuses anything that does not fit these types.
+  const a = (msg.action ?? {}) as Partial<OfferAction> & Untrusted;
+  let action: Action;
   if (a.type === 'offer') {
-    if (room.game.offers.length >= MAX_OFFERS) fail('Too many open offers. Settle some first.');
-    action = { type: 'offer', from: seat, to: a.to, give: a.give ?? {}, get: a.get ?? {},
+    if (game.offers.length >= MAX_OFFERS) fail('Too many open offers. Settle some first.');
+    action = { type: 'offer', from: seat, to: a.to!, give: a.give ?? {}, get: a.get ?? {},
       note: String(a.note ?? '').slice(0, 80), spare: !!a.spare };
   } else if (a.type === 'accept' || a.type === 'decline') {
-    action = { type: a.type, id: a.id, player: seat };
+    action = { type: a.type, id: a.id as number, player: seat };
   } else if (a.type === 'bankrupt' && a.player !== undefined) {
     action = { type: 'bankrupt', player: seat };
   } else {
-    if (seat !== room.game.active) fail("It isn't your turn.");
+    if (seat !== game.active) fail("It isn't your turn.");
     if (msg.moves !== room.moves) fail('The game had already moved on. Try again.');
-    action = a;
+    action = a as Action;
   }
   try {
     // Fresh randomness each time, so past dice say nothing about future ones.
-    room.game = apply(content, { ...room.game, rng: randomInt() }, action);
+    room.game = apply(content, { ...game, rng: randomInt() }, action);
   } catch (e) {
     fail(e instanceof RuleError ? e.message : "That isn't possible right now.");
   }
   if (action.type !== 'offer' && action.type !== 'decline') room.moves += 1;
 }
 
-export function roomView(room, token, online) {
+export function roomView(room: RoomState, token: string, online: Set<string>): RoomView {
   const you = seatOf(room, token);
   return {
-    type: 'room', phase: room.phase, moves: room.moves, you: you < 0 ? null : you,
+    type: 'room', moves: room.moves, you: you < 0 ? null : you,
     seats: room.seats.map((s) => ({ name: s.name, ready: isGoal(s.goal), online: online.has(s.token) })),
-    game: room.game && viewFor(room.game, you),
+    ...(room.game ? { phase: 'game', game: viewFor(room.game, you) } : { phase: 'lobby', game: null }),
   };
 }

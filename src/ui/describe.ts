@@ -1,19 +1,23 @@
 // Plain-language text for spaces, cards, actions and log entries.
 
-import { entryRoute } from '../engine.js';
+import { entryRoute } from '../engine.ts';
+import type {
+  CardFace, Choice, Content, Corner, Degree, Effect, GameView, LogEntry, Move, PathId, Player, RingSpace, Stat,
+} from '../types.ts';
 
-export const money = (n) => `£${n.toLocaleString('en-GB')}`;
-const NAMES = { cash: 'cash', salary: 'salary', renown: 'fame ★', joy: 'happiness ♥' };
-const CORNERS = { payday: 'Payday', infirmary: 'Hospital', lost: 'Park Bench', holiday: 'Bermuda Vacation' };
-const fraction = (f) => ({ 0.5: 'half', 0.25: 'a quarter' }[f] ?? `${Math.round(f * 100)}%`);
-const amountOf = (what, n) => (what === 'cash' || what === 'salary' ? money(n) : n);
-const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+export const money = (n: number) => `£${n.toLocaleString('en-GB')}`;
+const NAMES: Record<Stat, string> = { cash: 'cash', salary: 'salary', renown: 'fame ★', joy: 'happiness ♥' };
+const CORNERS: Record<Corner, string> = { payday: 'Payday', infirmary: 'Hospital', lost: 'Park Bench', holiday: 'Bermuda Vacation' };
+const FRACTIONS: Record<number, string> = { 0.5: 'half', 0.25: 'a quarter' };
+const fraction = (f: number) => (FRACTIONS[f] ?? `${Math.round(f * 100)}%`);
+const amountOf = (what: Stat, n: number) => (what === 'cash' || what === 'salary' ? money(n) : n);
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-export const DEGREES = {
+export const DEGREES: Record<Degree, string> = {
   law: 'Law', medicine: 'Medicine', science: 'Science', engineering: 'Engineering', pass: 'Pass',
 };
 
-export function describeEffect(e) {
+function describeEffect(e: Effect): string {
   switch (e.op) {
     case 'gain': return e.what === 'salary' ? `Salary up ${money(e.amount)}` : `Gain ${amountOf(e.what, e.amount)} ${NAMES[e.what]}`;
     case 'gainPerPip': return `Roll a die: gain ${amountOf(e.what, e.amount)} ${NAMES[e.what]} per pip`;
@@ -32,11 +36,10 @@ export function describeEffect(e) {
       : `Buy blocks at ${money(e.cost)} each. Roll separately for each block and collect ${money(e.perPip)} per pip`;
     case 'splurge': return `Spend up to ${e.share === 1 ? "a year's salary" : `${fraction(e.share)} of your salary`}: gain ${amountOf(e.gives, e.amount)} ${NAMES[e.gives]} per ${money(e.per)}. Spend nothing and lose ${e.declined} ${NAMES[e.gives]}`;
     case 'payOr': return `Pay ${money(e.amount)} or go to ${CORNERS[e.corner]}`;
-    default: throw new Error(`No text for ${e.op}`);
   }
 }
 
-export function describeSpace(c, space) {
+export function describeSpace(c: Content, space: RingSpace) {
   if (space.corner) {
     return { payday: 'Collect your salary as you pass, or double if you stop here.',
       infirmary: 'Roll 5 or less to leave, or pay half your salary and leave on any roll.',
@@ -53,48 +56,55 @@ export function describeSpace(c, space) {
   return space.effects.map(describeEffect).join('. ') + '.';
 }
 
-export function describeCard(c, card) {
+export function describeCard(c: Content, card: CardFace) {
   if (card.deck === 'knowhow') return `Experience · Move ${card.steps}`;
   if (card.kind === 'holiday') return 'Opportunity · Bermuda Vacation';
   if (card.kind === 'any') return 'Golden Opportunity · Any career';
   return `Opportunity · ${c.paths[card.path].name}${card.free ? ', free entry' : ''}${card.doubleJoy ? ' · Portsmouth Pride, double happiness' : ''}`;
 }
 
-export function describeAction(c, s, a) {
+/** The action is one of the legal ones, so its type says which choice it answers. */
+export function describeAction(c: Content, s: GameView, a: Move): string {
   const p = s.players[s.active];
   const q = s.pending;
-  const name = (i) => s.players[i].name;
+  const name = (i: number) => s.players[i].name;
   switch (a.type) {
     case 'roll': return p.pos.path ? 'Roll one die' : 'Roll two dice';
     case 'payAndRoll': return 'Pay to leave, then roll';
     case 'enter': {
-      const path = c.paths[c.ring[p.pos.ring].entrance].name;
+      const path = c.paths[c.ring[p.pos.ring!].entrance!].name;
       return a.steps ? `Enter ${path}, using Move ${a.steps}` : `Enter ${path}`;
     }
     case 'knowhow': return `Use Move ${a.steps}`;
     case 'invite': {
-      const card = p.cards.find((k) => k.id === a.card);
-      return card.kind === 'any' ? `Golden Opportunity · ${c.paths[a.path].name}` : `Use card: ${describeCard(c, card)}`;
+      const card = p.cards.find((k) => k.id === a.card)!;
+      return card.kind === 'any' ? `Golden Opportunity · ${c.paths[a.path!].name}` : `Use card: ${describeCard(c, card)}`;
     }
     case 'holiday': return 'Retire to Bermuda';
     case 'bump': return `Send ${name(a.target)} to Park Bench`;
     case 'spare': return `Let ${name(a.target)} stay`;
     case 'degree': return `Degree in ${DEGREES[a.degree]}${a.degree === c.academy.healer ? ' (Hospital fees come to you)' : ''}`;
     case 'stay': return 'Stay and gain 2 happiness ♥';
-    case 'leave': return `Move on ${q.total}`;
-    case 'pay': return `Pay ${money(q.amount)}`;
+    case 'leave': return `Move on ${(q as Choice<'stay'>).total}`;
+    case 'pay': return `Pay ${money((q as Choice<'pay' | 'payOr'>).amount)}`;
     case 'bankrupt': return 'Go bankrupt and start again';
-    case 'buy': return `Buy ${amountOf(q.gives, q.tiers[a.tier].amount)} ${NAMES[q.gives]} for ${money(q.tiers[a.tier].cost)}`;
-    case 'gamble': return `Play ${plural(a.count, 'time')} for ${money(q.cost * a.count)}`;
-    case 'spend': return `Spend ${money(q.per * a.count)} for ${amountOf(q.gives, q.amount * a.count)} ${NAMES[q.gives]}`;
-    case 'refuse': return `Go to ${CORNERS[q.corner]}`;
-    case 'pass': return q.type === 'invite' ? 'Keep for later'
-      : q.declined ? `Spend nothing, lose ${q.declined} ${NAMES[q.gives]}` : 'No thanks';
-    default: throw new Error(`No text for ${a.type}`);
+    case 'buy': {
+      const { gives, tiers } = q as Choice<'shop'>;
+      const { amount, cost } = tiers[a.tier];
+      return `Buy ${amountOf(gives, amount)} ${NAMES[gives]} for ${money(cost)}`;
+    }
+    case 'gamble': return `Play ${plural(a.count, 'time')} for ${money((q as Choice<'gamble'>).cost * a.count)}`;
+    case 'spend': {
+      const { per, gives, amount } = q as Choice<'splurge'>;
+      return `Spend ${money(per * a.count)} for ${amountOf(gives, amount * a.count)} ${NAMES[gives]}`;
+    }
+    case 'refuse': return `Go to ${CORNERS[(q as Choice<'payOr'>).corner]}`;
+    case 'pass': return q?.type === 'invite' ? 'Keep for later'
+      : q?.type === 'splurge' ? `Spend nothing, lose ${q.declined} ${NAMES[q.gives]}` : 'No thanks';
   }
 }
 
-export function describeLog(c, s, l) {
+export function describeLog(c: Content, s: GameView, l: LogEntry) {
   const who = s.players[l.player]?.name;
   switch (l.event) {
     case 'land': return `${who} landed on ${l.name}`;
@@ -110,19 +120,18 @@ export function describeLog(c, s, l) {
     case 'degree': return `${who} took a degree in ${DEGREES[l.degree]}`;
     case 'bankrupt': return `${who} went bankrupt and started again`;
     case 'deal': return `${s.players[l.from].name} and ${s.players[l.to].name} made a deal${l.terms ? `: “${l.terms}”` : ''}`;
-    default: return null;
   }
 }
 
 // Entry and movement are one server action. Start from the confirmed balance
 // so the landing only reports subsequent gains and losses, even after a redirect.
-export function landingResults(c, previous, player, pos = player.pos) {
-  if (pos.path && c.ring[previous.pos.ring]?.entrance === pos.path) {
-    const { fee } = entryRoute(c, previous, pos.path);
+export function landingResults(c: Content, previous: Player, player: Player, pos = player.pos) {
+  if (pos.path && !previous.pos.path && c.ring[previous.pos.ring].entrance === pos.path) {
+    const { fee } = entryRoute(c, previous, pos.path)!;
     previous = { ...previous, cash: previous.cash - fee };
   }
-  const results = [];
-  for (const key of ['cash', 'salary', 'renown', 'joy']) {
+  const results: string[] = [];
+  for (const key of ['cash', 'salary', 'renown', 'joy'] as const) {
     const delta = player[key] - previous[key];
     if (!delta) continue;
     results.push(`${delta > 0 ? '+' : '−'}${amountOf(key, Math.abs(delta))} ${NAMES[key]}`);
@@ -131,7 +140,7 @@ export function landingResults(c, previous, player, pos = player.pos) {
     if (!previous.cards.some((old) => old.id === card.id)) results.push(describeCard(c, card));
   }
   if (player.degree && player.degree !== previous.degree) results.push(`${DEGREES[player.degree]} degree`);
-  for (const [id, count] of Object.entries(player.experience)) {
+  for (const [id, count] of Object.entries(player.experience) as [PathId, number][]) {
     if (count > (previous.experience[id] ?? 0)) results.push(`Completed ${c.paths[id].name} ×${count}`);
   }
   if (player.skip > previous.skip) results.push('Miss your next turn');

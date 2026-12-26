@@ -1,14 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import content from '../src/content/careers.js';
-import { apply, createGame, legalActions } from '../src/engine.js';
-import { describeAction, describeCard, describeLog, describeSpace, landingResults } from '../src/ui/describe.js';
+import content from '../src/content/careers.ts';
+import { apply, createGame, legalActions } from '../src/engine.ts';
+import type { CardFace } from '../src/types.ts';
+import { describeAction, describeCard, describeLog, describeSpace, landingResults } from '../src/ui/describe.ts';
 
-const clean = (t) => assert.ok(t && !/undefined|NaN|null|\[object/.test(t), t);
+const clean = (t: string) => assert.ok(t && !/undefined|NaN|null|\[object/.test(t), t);
 
 test('every space and card has a description', () => {
   for (const x of [...content.ring, ...Object.values(content.paths).flatMap((p) => p.spaces)]) clean(describeSpace(content, x));
-  for (const [deck, cards] of Object.entries(content.decks)) for (const k of cards) clean(describeCard(content, { ...k, deck }));
+  for (const [deck, cards] of Object.entries(content.decks)) for (const k of cards) clean(describeCard(content, { ...k, deck } as CardFace));
 });
 
 test('every action and log line met in play has a description', () => {
@@ -45,7 +46,7 @@ test('Big Business landings exclude the entry fee and preserve the full reward',
       const next = apply(content, s, useCard ? { type: 'enter', steps: 4 } : { type: 'enter' });
       const after = next.players[s.active];
       assert.equal(after.cash, player.cash - (free ? 0 : 500) + (useCard ? 0 : 2000));
-      assert.deepEqual(landingResults(content, player, after, next.landing.pos),
+      assert.deepEqual(landingResults(content, player, after, next.landing!.pos),
         useCard ? ['Miss your next turn'] : ['+£2,000 cash']);
     }
   }

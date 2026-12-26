@@ -1,75 +1,90 @@
-import content from '../content/careers.js';
-import { apply, entryRoute, GOAL_POINTS, legalActions, offTurn } from '../engine.js';
-import { COLOURS, drawBoard, placeTokens, squarePreview, turnBoard } from './board.js';
-import { DEGREES, describeAction, describeCard, describeLog, describeSpace, landingResults, money } from './describe.js';
-import { celebrate } from './celebrate.js';
-import { balanceFormula } from './formula.js';
-import { reducedMotion } from './motion.js';
-import { playMove, showDice } from './playback.js';
-import { connect } from './net.js';
-import { withSymbols } from './symbols.js';
-import { zoomSquare } from './zoom.js';
+import content from '../content/careers.ts';
+import { apply, entryRoute, GOAL_POINTS, legalActions, offTurn } from '../engine.ts';
+import { COLOURS, drawBoard, placeTokens, squarePreview, turnBoard } from './board.ts';
+import { DEGREES, describeAction, describeCard, describeLog, describeSpace, landingResults, money } from './describe.ts';
+import { celebrate } from './celebrate.ts';
+import { balanceFormula } from './formula.ts';
+import { reducedMotion } from './motion.ts';
+import { playMove, showDice } from './playback.ts';
+import { connect } from './net.ts';
+import { withSymbols } from './symbols.ts';
+import { zoomSquare } from './zoom.ts';
+import type { Board } from './board.ts';
+import type { RoomView } from '../server/room.ts';
+import type { Action, Answer, GameView, Goal, Move, Offer, OfferAction, PathId, Pending, Player, Position, RingSpace, Side } from '../types.ts';
 
 const OFFLINE = 'Not connected. Try again in a moment.';
-const $ = (id) => document.getElementById(id);
+interface Elements {
+  dialog: HTMLDialogElement; landing: HTMLDialogElement; zoom: HTMLDialogElement; win: HTMLDialogElement;
+  'join-form': HTMLFormElement; name: HTMLInputElement; join: HTMLButtonElement;
+  'seat-form': HTMLFormElement; 'lobby-start': HTMLButtonElement;
+}
+/** Find an element from index.html. */
+const $ = <K extends string>(id: K) =>
+  document.getElementById(id) as K extends keyof Elements ? Elements[K] : HTMLElement;
 /** Set an element's text, colouring its hearts and stars. */
-const write = (node, text) => node.replaceChildren(...withSymbols(text, (symbol, kind) =>
+const write = (node: Element, text: string | number) => node.replaceChildren(...withSymbols(text, (symbol, kind) =>
   Object.assign(document.createElement('i'), { className: kind, textContent: symbol })));
-const h = (tag, { textContent, ...props } = {}, ...kids) => {
+type Props<E> = Partial<Omit<E, 'textContent'>> & { textContent?: string | number | null };
+type Kid = Node | string | false | null | undefined;
+const h = <K extends keyof HTMLElementTagNameMap>(
+  tag: K, { textContent, ...props }: Props<HTMLElementTagNameMap[K]> = {}, ...kids: Kid[]): HTMLElementTagNameMap[K] => {
   const n = Object.assign(document.createElement(tag), props);
   if (textContent != null) write(n, textContent);
   n.append(...kids.filter((k) => k != null && k !== false));
   return n;
 };
-const button = (text, onclick, className = '') => h('button', { type: 'button', textContent: text, onclick, className });
+const button = (text: string, onclick: () => void, className = '') => h('button', { type: 'button', textContent: text, onclick, className });
 
-let state = null;
-let board = null;
-let room = null;
+// The room is unset until the server first replies. The other two are only used in a game.
+let room: RoomView;
+let state: GameView;
+let board: Board;
+let playing = false;
 let connected = false;
 
-const show = (id) => { for (const page of ['lobby', 'game']) $(page).hidden = page !== id; };
+const show = (id: 'lobby' | 'game') => { for (const page of ['lobby', 'game']) $(page).hidden = page !== id; };
 
-function openDialog(title, ...body) {
+function openDialog(title: string, ...body: Node[]) {
   $('dialog').replaceChildren(h('h2', { textContent: title }), ...body);
   if (!$('dialog').open) $('dialog').showModal();
 }
-const closeDialogs = () => { for (const id of ['dialog', 'landing', 'zoom', 'win']) $(id).close(); };
+const closeDialogs = () => { for (const id of ['dialog', 'landing', 'zoom', 'win'] as const) $(id).close(); };
 /** Stop Escape and the back gesture closing a dialog that needs an answer. */
-function holdOpen(dialog, held = true) {
-  dialog.onkeydown = dialog.oncancel = (e) => {
-    if (held && (e.type === 'cancel' || e.key === 'Escape')) e.preventDefault();
+function holdOpen(dialog: HTMLDialogElement, held = true) {
+  dialog.onkeydown = dialog.oncancel = (e: Event) => {
+    if (held && (e.type === 'cancel' || (e as KeyboardEvent).key === 'Escape')) e.preventDefault();
   };
 }
 const closeButton = (text = 'Cancel') => button(text, () => $('dialog').close());
 
-function goalFields(start) {
-  const names = ['coin', 'renown', 'joy'];
+function goalFields(start: Goal | null) {
+  const names = ['coin', 'renown', 'joy'] as const;
   const inputs = names.map((name) => h('input', {
-    type: 'range', min: 0, max: GOAL_POINTS, step: 1, value: start?.[name] ?? GOAL_POINTS / 3, name,
+    type: 'range', min: '0', max: String(GOAL_POINTS), step: '1', value: String(start?.[name] ?? GOAL_POINTS / 3), name,
   }));
   const scores = names.map(() => h('span', { className: 'score' }));
   const labels = ['Money £1,000s', 'Fame ★', 'Happiness ♥'].map((title, i) =>
     h('label', { className: names[i] }, h('span', { textContent: title }), scores[i], inputs[i]));
-  function update(changed) {
+  function update(changed: number) {
     const values = balanceFormula(inputs.map((x) => x.valueAsNumber), changed);
     inputs.forEach((input, i) => {
-      input.value = values[i];
+      input.value = String(values[i]);
       scores[i].textContent = input.value;
       input.setAttribute('aria-valuetext', i === 0 ? money(input.valueAsNumber * 1000) : input.value);
     });
   }
   inputs.forEach((input, i) => { input.oninput = () => update(i); });
   update(0);
-  return { labels, read: () => Object.fromEntries(inputs.map((x) => [x.name, x.valueAsNumber])) };
+  return { labels, read: () => Object.fromEntries(inputs.map((x) => [x.name, x.valueAsNumber])) as unknown as Goal };
 }
 
 // ---------- shared table ----------
 
-let animation;
+let animation: AbortController | null = null;
 
 // The board can still be turned while a move is playing.
-const lockChoices = (locked) => {
+const lockChoices = (locked: boolean) => {
   for (const id of ['actions', 'offers', 'deal', 'quit', 'new']) $(id).inert = locked;
 };
 
@@ -80,32 +95,32 @@ function stopAnimation() {
   lockChoices(false);
 }
 
-async function receive(next) {
-  const before = room;
+async function receive(next: RoomView) {
+  const before: RoomView | undefined = room;
   room = next;
   $('lobby-error').textContent = '';
   if (room.phase === 'lobby') {
     stopAnimation();
-    state = board = null;
+    playing = false;
     if (room.you !== null) $('name').value = '';
     closeDialogs();
     show('lobby');
     // Keep in-progress edits when another player connects or changes readiness.
     if (before?.phase !== 'lobby' || before.you !== room.you ||
-        before.seats[before.you]?.ready !== room.seats[room.you]?.ready) buildSeatForm();
+        seatIn(before)?.ready !== seatIn(room)?.ready) buildSeatForm();
     renderLobby();
     return;
   }
   // Presence updates can arrive during a roll. Keep the latest snapshot without
   // restarting the animation, and skip stale moves on reconnect.
-  if (animation && before.moves === next.moves) return;
+  if (animation && before?.moves === next.moves) return;
   stopAnimation();
   const changed = before?.moves !== next.moves;
   if (changed) {
     $('message').textContent = '';
     if (before?.game?.pending) $('landing').close();
   }
-  if (board && next.moves === before.moves + 1 && next.game.playback?.length &&
+  if (playing && before?.game && next.moves === before.moves + 1 && next.game?.playback?.length &&
       !document.hidden && !reducedMotion()) {
     const controller = new AbortController();
     animation = controller;
@@ -119,7 +134,7 @@ async function receive(next) {
     stopAnimation();
   }
   state = room.game;
-  if (board) render(); else startBoard();
+  if (playing) render(); else startBoard();
   if (state.winner !== null) {
     if (before?.game?.winner == null) showWinner();
     else if ($('win').open) renderWinActions();
@@ -128,8 +143,10 @@ async function receive(next) {
 
 // The server does not send formulas back in the lobby, so this device remembers
 // its own, just as it remembers its seat.
-const storedFormula = () => JSON.parse(localStorage.getItem('careers-formula'));
+const storedFormula = (): Goal | null => JSON.parse(localStorage.getItem('careers-formula') ?? 'null');
 let changing = false; // start the sliders from the saved formula, but not in a new game
+
+const seatIn = ({ seats, you }: RoomView) => (you === null ? undefined : seats[you]);
 
 function savedFormula() {
   const goal = storedFormula();
@@ -161,7 +178,7 @@ function buildSeatForm() {
 }
 
 function renderLobby() {
-  const mine = room.seats[room.you];
+  const mine = seatIn(room);
   $('identity').textContent = mine ? `Playing as ${mine.name}` : 'Who are you?';
   $('controls').hidden = !mine;
   $('join-form').hidden = !!mine;
@@ -201,20 +218,21 @@ $('lobby-leave').onclick = () => link.send({ type: 'leave' });
 
 function startBoard() {
   show('game');
+  playing = true;
   board = drawBoard(content, showSpace, (space, place) =>
     zoomSquare($('zoom'), content, board, place, `${space.name}. ${describeSpace(content, space)}`));
   $('board').replaceChildren(board.svg);
   board.svg.addEventListener('mouseleave', () => {
-    if (state && !$('zoom').open) showSpace(spaceOf(state.players[state.active]));
+    if (playing && !$('zoom').open) showSpace(spaceOf(state.players[state.active]));
   });
   render();
 }
 
-function act(action) {
+function act(action: Action | Answer) {
   if (action.type === 'enter') {
     const player = state.players[state.active];
-    const path = spaceOf(player).entrance;
-    const { fee } = entryRoute(content, player, path);
+    const path = spaceOf(player).entrance!;
+    const { fee } = entryRoute(content, player, path)!;
     if (fee) {
       const moves = room.moves;
       const next = action.steps ? `use Move ${action.steps}` : 'roll one die';
@@ -231,63 +249,64 @@ function act(action) {
   sendAction(action, room.moves);
 }
 
-let awaiting = null; // the move count when we last sent an action
+let awaiting: number | null = null; // the move count when we last sent an action
 
-function sendAction(action, moves) {
+function sendAction(action: Action | Answer, moves: number) {
   if (link.send({ type: 'act', action, moves })) {
     awaiting = room.moves;
-    for (const b of document.querySelectorAll('#actions button, #offers button, #landing button')) b.disabled = true;
+    for (const b of document.querySelectorAll<HTMLButtonElement>('#actions button, #offers button, #landing button')) b.disabled = true;
   } else $('message').textContent = OFFLINE;
 }
 
 /** Buttons that use a card match that card. Buttons that roll the dice are green. */
-function actionColour(action, first) {
+function actionColour(action: Move, first: boolean) {
   if (action.type === 'invite') return 'invite';
   if (action.type === 'knowhow' || (action.type === 'enter' && action.steps)) return 'knowhow';
   if (['roll', 'payAndRoll', 'enter'].includes(action.type)) return 'roll';
   return first && action.type !== 'bankrupt' ? 'primary' : '';
 }
 
-const spaceOf = (p) => (p.pos.path ? content.paths[p.pos.path].spaces[p.pos.step] : content.ring[p.pos.ring]);
+const spaceOf = (p: { pos: Position }): RingSpace => (p.pos.path ? content.paths[p.pos.path].spaces[p.pos.step] : content.ring[p.pos.ring]);
 
-function showSpace(space) {
-  const career = Object.values(content.paths).find((path) => path.spaces.includes(space));
+function showSpace(space: RingSpace) {
+  const career = Object.values(content.paths).find((path) => path.spaces.some((x) => x === space));
   $('space-name').textContent = (career ? `${career.name} · ` : '') + space.name;
   write($('space-text'), describeSpace(content, space) + (career ? ` Exit onto ${content.ring[career.exit].name}.` : ''));
 }
 
-const PROMPTS = {
+const PROMPTS: Partial<Record<Pending['type'], string>> = {
   bump: 'You landed on someone. Send them away, or make a deal?', invite: 'Use your new Opportunity now?',
   degree: 'You graduate! Choose a degree.', stay: 'Stay in Bermuda?', shop: 'Buy something?', gamble: 'Try your luck?',
   splurge: 'How much will you spend?', payOr: 'Pay up, or take the consequences?',
 };
 
-function prompt(p) {
+function prompt(p: Player) {
+  const { pending } = state;
   if (state.winner !== null) return '';
   if (room.you === null) return 'You are watching.';
   if (room.you !== state.active) {
-    return state.pending?.type === 'bump' && state.pending.targets.includes(room.you)
+    return pending?.type === 'bump' && pending.targets.includes(room.you)
       ? `${p.name} landed on you! Offer them a deal to stay where you are.` : `Waiting for ${p.name}.`;
   }
-  return state.pending?.type === 'pay' ? `You owe ${money(state.pending.amount)}.` : PROMPTS[state.pending?.type] ?? '';
+  if (!pending) return '';
+  return pending.type === 'pay' ? `You owe ${money(pending.amount)}.` : PROMPTS[pending.type] ?? '';
 }
 
 // The mover is often no longer the active player when the server replies.
 // Only that player's browser opens the square. OK is a local acknowledgement, but
 // a choice has to be made before the popup goes away.
-function showLanding(before, next) {
-  const game = next.game;
-  const me = next.you;
-  if (me === null || game.winner !== null || $('dialog').open) return;
+function showLanding(before: RoomView | null | undefined, next: RoomView) {
+  const { game, you: me } = next;
+  if (!game || me === null || game.winner !== null || $('dialog').open) return;
   const old = before?.game;
-  const pending = game.active === me && game.pending;
-  const landed = old && game.landing?.player === me && game.landing.id !== old.landing?.id;
-  const previousChoice = old?.active === me && old.pending?.type;
-  const resolved = previousChoice && !game.pending && ['bump', 'degree', 'gamble'].includes(previousChoice);
+  const pending = game.active === me ? game.pending : null;
+  const landed = old && game.landing?.player === me && game.landing.id !== old.landing?.id ? game.landing : null;
+  const previousChoice = old?.active === me ? old.pending?.type : undefined;
+  const resolved = old && previousChoice && !game.pending && ['bump', 'degree', 'gamble'].includes(previousChoice);
   if (!landed && !resolved && (!pending || pending.type === 'stay')) return;
 
   const player = game.players[me];
-  const pos = landed ? game.landing.pos : resolved ? old.players[me].pos : player.pos;
+  const pos = landed ? landed.pos : resolved ? old.players[me].pos : player.pos;
   const space = spaceOf({ pos });
   const dialog = $('landing');
   const results = old ? landingResults(content, old.players[me], player, pos) : [];
@@ -307,7 +326,7 @@ function showLanding(before, next) {
   }
   if (!pending) choices.append(button('OK', () => dialog.close(), 'primary'));
   // These can be settled with another player's help.
-  if (['bump', 'pay'].includes(pending?.type)) {
+  if (pending?.type === 'bump' || pending?.type === 'pay') {
     choices.append(button('Make a deal', () => { dialog.close(); $('deal').click(); }));
   }
   holdOpen(dialog, !!pending);
@@ -346,18 +365,20 @@ function renderWinActions() {
 }
 
 function showWinner() {
-  const { players, winner } = state;
+  const { players } = state;
+  const winner = state.winner!;
   closeDialogs();
   const party = h('div', { className: 'party' });
-  const cell = (value, target, shown = String) =>
+  const cell = (value: number, target: number, shown: (n: number) => string = String) =>
     h('td', { className: value >= target ? 'met' : '', textContent: `${shown(value)}/${shown(target)}` });
   const table = h('table', {},
     h('thead', {}, h('tr', {}, ...['Player', 'Cash', 'Fame ★', 'Happiness ♥'].map((textContent) => h('th', { textContent })))),
     h('tbody', {}, ...[winner, ...players.map((_, i) => i).filter((i) => i !== winner)].map((i) => {
       const p = players[i];
+      const goal = p.goal!; // no longer secret
       const name = h('th', { textContent: p.name });
       name.style.color = COLOURS[i];
-      return h('tr', {}, name, cell(p.cash, p.goal.coin * 1000, money), cell(p.renown, p.goal.renown), cell(p.joy, p.goal.joy));
+      return h('tr', {}, name, cell(p.cash, goal.coin * 1000, money), cell(p.renown, goal.renown), cell(p.joy, goal.joy));
     })));
   const dialog = $('win');
   const title = h('h2', { id: 'win-title', textContent: winner === room.you ? 'You win!' : `${players[winner].name} wins!` });
@@ -385,10 +406,10 @@ function render() {
   placeTokens(board, state.players, state.active);
   showSpace(spaceOf(p));
   const last = state.log.findLast((l) => l.event === 'land');
-  write($('last-move'), last ? describeLog(content, state, last) : '');
+  write($('last-move'), (last && describeLog(content, state, last)) ?? '');
   const roll = state.log.findLast((l) => l.event === 'roll');
   showDice($('dice'), roll?.dice ?? []);
-  $('dice').title = roll ? describeLog(content, state, roll) : '';
+  $('dice').title = (roll && describeLog(content, state, roll)) ?? '';
 
   $('turn').textContent = over ? 'Game over' : state.active === room.you ? 'Your turn' : `${p.name}'s turn`;
   $('turn').style.color = over ? '' : COLOURS[state.active];
@@ -405,17 +426,17 @@ function render() {
   const inOrder = [...cards.slice(you), ...cards.slice(0, you)];
   $('me').replaceChildren(...(room.you === null ? [] : inOrder.splice(0, 1)));
   $('players').replaceChildren(...inOrder);
-  $('log').replaceChildren(...state.log.map((l) => describeLog(content, state, l)).filter(Boolean)
+  $('log').replaceChildren(...state.log.map((l) => describeLog(content, state, l)).filter((t) => t !== null)
     .slice(-14).reverse().map((t) => h('li', { textContent: t })));
 }
 
-function playerCard(p, i) {
+function playerCard(p: Player, i: number) {
   const you = room.you === i;
   const goal = you ? p.goal : null;
-  const stat = (label, value, kind, target) => h('div', { className: `stat ${kind}` },
+  const stat = (label: string, value: string | number, kind: string, target?: string | number | null) => h('div', { className: `stat ${kind}` },
     h('b', { textContent: target == null ? value : `${value}/${target}` }),
     h('span', { textContent: label }));
-  const done = Object.entries(p.experience).map(([k, n]) => `${content.paths[k].name}${n > 1 ? ` ×${n}` : ''}`);
+  const done = (Object.entries(p.experience) as [PathId, number][]).map(([k, n]) => `${content.paths[k].name}${n > 1 ? ` ×${n}` : ''}`);
   const facts = [
     spaceOf(p).name,
     p.degree && `${DEGREES[p.degree]} degree`, ...done, p.skip > 0 && 'misses next turn',
@@ -434,7 +455,7 @@ function playerCard(p, i) {
   return card;
 }
 
-function seatNote(seat, i) {
+function seatNote(seat: RoomView['seats'][number], i: number) {
   if (seat.online) return false;
   return h('div', { className: 'seat-note' }, 'Offline',
     room.you === null && button(`Rejoin as ${seat.name}`, () => link.send({ type: 'claim', seat: i }), 'primary'));
@@ -442,16 +463,17 @@ function seatNote(seat, i) {
 
 // ---------- deals and bankruptcy ----------
 
-function sideText(index, side) {
-  const cards = side.cards.map((id) => state.players[index].cards.find((k) => k.id === id)).filter(Boolean).map((k) => describeCard(content, k));
+function sideText(index: number, side: Side) {
+  const { cards: hand } = state.players[index];
+  const cards = side.cards.flatMap((id) => hand.filter((k) => k.id === id)).map((k) => describeCard(content, k));
   return [side.cash && money(side.cash), ...cards].filter(Boolean).join(', ') || 'nothing';
 }
 
-function offerCard(o) {
+function offerCard(o: Offer) {
   const [from, to] = [state.players[o.from].name, state.players[o.to].name];
   const stays = state.players[offTurn(state, o.from, o.to)].name;
   const lines = [`${from} gives ${sideText(o.from, o.give)}.`, `${to} gives ${sideText(o.to, o.get)}.`,
-    o.spare && `${stays} stays put.`, o.note && `Promise: “${o.note}”`].filter(Boolean);
+    ...(o.spare ? [`${stays} stays put.`] : []), ...(o.note ? [`Promise: “${o.note}”`] : [])];
   return h('div', { className: 'offer' }, h('b', { textContent: `${from} offers ${to} a deal` }),
     ...lines.map((t) => h('p', { textContent: t })),
     room.you === o.to && button('Accept', () => act({ type: 'accept', id: o.id }), 'primary'),
@@ -459,13 +481,13 @@ function offerCard(o) {
 }
 
 $('deal').onclick = () => {
-  const me = room.you;
+  const me = room.you!;
   const others = state.players.map((p, i) => ({ p, i })).filter(({ i }) => i !== me && (me === state.active || i === state.active));
-  const who = h('select', {}, ...others.map(({ p, i }) => h('option', { value: i, textContent: p.name })));
+  const who = h('select', {}, ...others.map(({ p, i }) => h('option', { value: String(i), textContent: p.name })));
   const body = h('div');
-  const side = (index) => {
+  const side = (index: number) => {
     const p = state.players[index];
-    const cash = h('input', { type: 'number', min: 0, max: p.cash, step: 1, value: 0, inputMode: 'numeric' });
+    const cash = h('input', { type: 'number', min: '0', max: String(p.cash), step: '1', value: '0', inputMode: 'numeric' });
     const cards = p.cards.map((k) => ({ k, box: h('input', { type: 'checkbox' }) }));
     const node = h('fieldset', {}, h('legend', { textContent: `${p.name} gives` }), h('label', {}, 'Cash (£)', cash),
       ...cards.map(({ k, box }) => h('label', { className: 'check' }, box, describeCard(content, k))));
@@ -483,13 +505,13 @@ $('deal').onclick = () => {
     body.replaceChildren(mine.node, theirs.node, h('label', {}, 'Promises (not enforced)', terms),
       ...(canSpare ? [h('label', { className: 'check' }, spare, `${state.players[waiting].name} stays put`)] : []), error,
       button('Send offer', () => {
-        const offer = { type: 'offer', from: me, to: other, give: mine.read(), get: theirs.read(),
+        const offer: OfferAction = { type: 'offer', from: me, to: other, give: mine.read(), get: theirs.read(),
           note: terms.value.trim(), spare: canSpare && spare.checked };
         try {
           apply(content, state, offer);
           act(offer);
           $('dialog').close();
-        } catch (e) { error.textContent = e.message; }
+        } catch (e) { error.textContent = (e as Error).message; }
       }, 'primary'), closeButton());
   };
   who.onchange = fill;
@@ -500,7 +522,7 @@ $('deal').onclick = () => {
 $('turn-board').onclick = () => turnBoard(board);
 
 $('quit').onclick = () => {
-  const me = room.you;
+  const me = room.you!;
   openDialog('Declare bankruptcy?',
     h('p', { textContent: `${state.players[me].name} loses everything except their secret goal and starts again at Payday.` }),
     button('Go bankrupt', () => { $('dialog').close(); act({ type: 'bankrupt', player: me }); }, 'primary'), closeButton());
@@ -518,7 +540,7 @@ const link = connect({
   onError(message) {
     $($('win').open ? 'win-error' : room?.phase === 'game' ? 'message' : 'lobby-error').textContent = message;
     if (room?.phase === 'lobby') renderLobby();
-    else if (state && !animation) render();
+    else if (playing && !animation) render();
   },
   onStatus(ok) {
     connected = ok;

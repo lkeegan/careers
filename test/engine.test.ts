@@ -1,22 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import content from '../src/content/careers.js';
-import { apply, createGame, legalActions, viewFor } from '../src/engine.js';
+import content from '../src/content/careers.ts';
+import { apply, createGame, legalActions, viewFor } from '../src/engine.ts';
+import type { Action, Card, Content, Degree, Effect, GameState, Goal, Move, PathId, Player } from '../src/types.ts';
 
 const goal = { coin: 20, renown: 20, joy: 20 };
-const ring = (name) => content.ring.findIndex((x) => x.corner === name || x.entrance === name);
+const ring = (name: string) => content.ring.findIndex((x) => x.corner === name || x.entrance === name);
 const bermuda = 24;
 
+type Edit = (s: GameState, p: Player) => void;
+type Match = (card: Card) => boolean | undefined;
+
 /** A 3-player game with player 0 active; `edit` adjusts the state. */
-function game(edit = () => {}, seed = 1) {
+function game(edit: Edit = () => {}, seed = 1) {
   const s = createGame(content, { players: ['A', 'B', 'C'].map((name) => ({ name, goal })), seed });
   s.active = 0;
   edit(s, s.players[0]);
   return s;
 }
-const types = (s) => legalActions(content, s).map((a) => a.type);
-const act = (s, action) => apply(content, s, action);
-const take = (s, p, match) => {
+const types = (s: GameState) => legalActions(content, s).map((a) => a.type);
+const act = (s: GameState, action: Action) => apply(content, s, action);
+const take = (s: GameState, p: Player, match: Match) => {
   for (const deck of Object.values(s.decks)) {
     const i = deck.findIndex(match);
     if (i >= 0) { const [k] = deck.splice(i, 1); p.cards.push({ ...k, drawn: 0 }); return k.id; }
@@ -24,15 +28,15 @@ const take = (s, p, match) => {
   throw new Error('no such card');
 };
 /** Try seeds until the first dice rolled satisfy `want`. */
-function rolled(edit, want, action = { type: 'roll' }) {
+function rolled(edit: Edit, want: (dice: number[]) => boolean, action: Move = { type: 'roll' }) {
   for (let seed = 1; seed < 2000; seed++) {
     const s = act(game(edit, seed), action);
-    const dice = s.log.find((l) => l.event === 'roll').dice;
+    const dice = s.log.find((l) => l.event === 'roll')!.dice;
     if (want(dice)) return { s, dice };
   }
   throw new Error('no seed found');
 }
-const sum = (d) => d.reduce((a, b) => a + b);
+const sum = (d: number[]) => d.reduce((a, b) => a + b);
 
 test('content is well formed', () => {
   assert.equal(new Set(content.ring.flatMap((x) => x.corner ?? [])).size, 4);
@@ -44,7 +48,7 @@ test('content is well formed', () => {
 });
 
 test('goals must add up to 60', () => {
-  const make = (g) => createGame(content, { players: [{ name: 'A', goal: g }, { name: 'B', goal }] });
+  const make = (g: Goal) => createGame(content, { players: [{ name: 'A', goal: g }, { name: 'B', goal }] });
   assert.throws(() => make({ coin: 20, renown: 20, joy: 19 }));
   assert.throws(() => make({ coin: 70, renown: -10, joy: 0 }));
   make({ coin: 60, renown: 0, joy: 0 });
@@ -58,7 +62,7 @@ test('apply is pure and repeatable', () => {
 });
 
 test('payday pays salary when passed and double when landed on', () => {
-  const at = (steps) => act(game((s, p) => {
+  const at = (steps: number) => act(game((s, p) => {
     p.pos = { ring: content.ring.length - 1 };
     p.salary = 3000;
     take(s, p, (k) => k.steps === steps);
@@ -68,7 +72,7 @@ test('payday pays salary when passed and double when landed on', () => {
 });
 
 test('entry needs the fee, a matching degree or experience', () => {
-  const options = (edit) => types(game((s, p) => { p.pos = { ring: ring('uranium') }; edit(p); }));
+  const options = (edit: (p: Player) => void) => types(game((_, p) => { p.pos = { ring: ring('uranium') }; edit(p); }));
   assert.ok(!options((p) => { p.cash = 1100; }).includes('enter'));
   assert.ok(options((p) => { p.cash = 4000; }).includes('enter'));
   assert.ok(options((p) => { p.cash = 0; p.degree = 'engineering'; }).includes('enter'));
@@ -77,7 +81,7 @@ test('entry needs the fee, a matching degree or experience', () => {
 });
 
 test('entry charges the fee and uses one die or one card', () => {
-  const edit = (s, p) => { p.pos = { ring: ring('business') }; p.cash = 5000; take(s, p, (k) => k.steps === 3); };
+  const edit: Edit = (s, p) => { p.pos = { ring: ring('business') }; p.cash = 5000; take(s, p, (k) => k.steps === 3); };
   const { dice } = rolled(edit, () => true, { type: 'enter' });
   assert.equal(dice.length, 1);
   const p = act(game(edit), { type: 'enter', steps: 3 }).players[0];
@@ -87,7 +91,7 @@ test('entry charges the fee and uses one die or one card', () => {
 });
 
 test('invitations move you clockwise, force entry and go back under the deck', () => {
-  let id;
+  let id = '';
   const s = game((g, p) => {
     p.pos = { ring: 30 }; p.cash = 5000;
     id = take(g, p, (k) => k.path === 'farming');
@@ -95,14 +99,14 @@ test('invitations move you clockwise, force entry and go back under the deck', (
   const next = act(s, { type: 'invite', card: id, path: 'farming' });
   assert.equal(next.players[0].cash, 6000);
   assert.equal(next.players[0].pos.ring, ring('farming'));
-  assert.equal(next.decks.invite.at(-1).id, id);
+  assert.equal(next.decks.invite.at(-1)!.id, id);
   next.active = 0;
   assert.deepEqual([...new Set(types(next))], ['enter']);
 });
 
 test('a free-entry card waives the fee, and a double-joy card doubles joy', () => {
-  const go = (match, path, steps) => {
-    let id;
+  const go = (match: Match, path: PathId, steps: number) => {
+    let id = '';
     let s = game((g, p) => {
       p.pos = { ring: 1 }; p.cash = path === 'moon' ? 0 : 200;
       id = take(g, p, match); take(g, p, (k) => k.steps === steps);
@@ -144,26 +148,26 @@ test('the Moon exits past payday, so no salary', () => {
 });
 
 test('University: raise, one of each degree, then the general degree, and only once', () => {
-  const finish = (taken) => act(game((g, p) => {
+  const finish = (taken: Degree) => act(game((g, p) => {
     p.pos = { path: 'university', step: 6 };
     g.players[1].degree = taken;
     take(g, p, (k) => k.steps === 1);
   }), { type: 'knowhow', steps: 1 });
   let s = finish('medicine');
-  assert.deepEqual(legalActions(content, s).map((a) => a.degree), ['law', 'science', 'engineering']);
+  assert.deepEqual(legalActions(content, s).map((a) => a.type === 'degree' && a.degree), ['law', 'science', 'engineering']);
   s = act(s, { type: 'degree', degree: 'law' });
   assert.equal(s.players[0].salary, 3000);
   assert.equal(s.players[0].cards.filter((k) => k.deck === 'knowhow').length, 0);
 
-  const small = { ...content, academy: { ...content.academy, degrees: ['medicine'] } };
+  const small: Content = { ...content, academy: { ...content.academy, degrees: ['medicine'] } };
   const g = game((x, p) => { p.pos = { path: 'university', step: 6 }; x.players[1].degree = 'medicine'; take(x, p, (k) => k.steps === 1); });
   assert.equal(apply(small, g, { type: 'knowhow', steps: 1 }).players[0].degree, 'pass');
 
-  assert.ok(!types(game((x, p) => { p.pos = { ring: ring('university') }; p.degree = 'law'; })).includes('enter'));
+  assert.ok(!types(game((_, p) => { p.pos = { ring: ring('university') }; p.degree = 'law'; })).includes('enter'));
 });
 
 test('Hospital: 5 or less to leave, or pay half salary to the healer', () => {
-  const edit = (g, p) => { p.pos = { ring: ring('infirmary') }; p.salary = 2000; g.players[1].degree = 'medicine'; };
+  const edit: Edit = (g, p) => { p.pos = { ring: ring('infirmary') }; p.salary = 2000; g.players[1].degree = 'medicine'; };
   assert.equal(rolled(edit, (d) => sum(d) > 5).s.players[0].pos.ring, ring('infirmary'));
   assert.notDeepEqual(rolled(edit, (d) => sum(d) <= 5).s.players[0].pos, { ring: ring('infirmary') });
   const { s } = rolled(edit, (d) => sum(d) === 6, { type: 'payAndRoll' });
@@ -172,7 +176,7 @@ test('Hospital: 5 or less to leave, or pay half salary to the healer', () => {
 });
 
 test('Park Bench: 7, 11 or doubles to leave, and cards cannot be used', () => {
-  const edit = (g, p) => { p.pos = { ring: ring('lost') }; take(g, p, (k) => k.steps === 1); take(g, p, (k) => k.kind === 'any'); };
+  const edit: Edit = (g, p) => { p.pos = { ring: ring('lost') }; take(g, p, (k) => k.steps === 1); take(g, p, (k) => k.kind === 'any'); };
   assert.deepEqual(types(game(edit)), ['roll', 'payAndRoll']);
   assert.equal(rolled(edit, (d) => sum(d) === 8 && d[0] !== d[1]).s.players[0].pos.ring, ring('lost'));
   assert.notEqual(rolled(edit, (d) => d[0] === d[1]).s.players[0].pos.ring, ring('lost'));
@@ -180,7 +184,7 @@ test('Park Bench: 7, 11 or doubles to leave, and cards cannot be used', () => {
 });
 
 test('Bermuda: 4 happiness on arrival, may stay for 2 more on 7 or less', () => {
-  const edit = (g, p) => { p.pos = { ring: ring('holiday') }; };
+  const edit: Edit = (_, p) => { p.pos = { ring: ring('holiday') }; };
   const { s } = rolled(edit, (d) => sum(d) <= 7);
   assert.deepEqual(types(s), ['stay', 'leave']);
   assert.equal(act(s, { type: 'stay' }).players[0].joy, 2);
@@ -190,8 +194,8 @@ test('Bermuda: 4 happiness on arrival, may stay for 2 more on 7 or less', () => 
 });
 
 test('retired players may go on holiday, but must pay to leave a penalty corner', () => {
-  assert.ok(!types(game((g, p) => { p.pos = { ring: bermuda }; p.experience = { farming: 2 }; })).includes('holiday'));
-  const s = game((g, p) => { p.pos = { ring: ring('lost') }; p.experience = { farming: 3 }; });
+  assert.ok(!types(game((_, p) => { p.pos = { ring: bermuda }; p.experience = { farming: 2 }; })).includes('holiday'));
+  const s = game((_, p) => { p.pos = { ring: ring('lost') }; p.experience = { farming: 3 }; });
   const p = act(s, { type: 'holiday' }).players[0];
   assert.equal(p.cash, 500);
   assert.equal(p.joy, 4);
@@ -255,7 +259,7 @@ test('a missed turn is skipped once', () => {
 });
 
 test('winning needs all three targets, counting cash but not salary', () => {
-  const near = (edit) => act(game((g, p) => {
+  const near = (edit: (p: Player) => void) => act(game((g, p) => {
     Object.assign(p, { pos: { ring: bermuda - 1 }, cash: 20000, renown: 20, joy: 16 });
     edit(p); take(g, p, (k) => k.steps === 1);
   }), { type: 'knowhow', steps: 1 });
@@ -268,33 +272,33 @@ test('winning needs all three targets, counting cash but not salary', () => {
 test('views hide rival goals, deck order and the random state', () => {
   const v = viewFor(game(), 1);
   assert.deepEqual(v.players.map((p) => p.goal), [null, goal, null]);
-  assert.equal(v.rng, undefined);
-  assert.equal(v.decks, undefined);
+  assert.ok(!('rng' in v));
+  assert.ok(!('decks' in v));
 });
 
 test('University Opportunities are redrawn once everyone has a degree', () => {
-  const land = (degrees) => {
+  const land = (degrees: (Degree | null)[]) => {
     const s = act(game((g, p) => {
       p.pos = { ring: ring('payday') };
       degrees.forEach((d, i) => { g.players[i].degree = d; });
-      g.decks.invite.sort((a, b) => (b.path === 'university') - (a.path === 'university'));
+      g.decks.invite.sort((a, b) => Number(b.path === 'university') - Number(a.path === 'university'));
       take(g, p, (k) => k.steps === 1);
     }), { type: 'knowhow', steps: 1 });
-    return s.players[0].cards.find((k) => k.deck === 'invite').path;
+    return s.players[0].cards.find((k) => k.deck === 'invite')!.path;
   };
   assert.equal(land(['law', 'medicine', null]), 'university');
   assert.notEqual(land(['law', 'medicine', 'pass']), 'university');
 });
 
-const landOn = (op, edit) => {
-  const only = { ...content, ring: content.ring.map((x, i) => (i === bermuda ? { name: 'x', effects: [op] } : x)) };
+const landOn = (op: Effect, edit: (p: Player) => void): [Content, GameState] => {
+  const only: Content = { ...content, ring: content.ring.map((x, i) => (i === bermuda ? { name: 'x', effects: [op] } : x)) };
   const s = game((g, p) => { p.pos = { ring: bermuda - 1 }; edit(p); take(g, p, (k) => k.steps === 1); });
   return [only, apply(only, s, { type: 'knowhow', steps: 1 })];
 };
 
 test('splurge: spend up to salary or cash, or lose a point for not spending', () => {
-  const op = { op: 'splurge', share: 1, per: 1000, gives: 'renown', amount: 1, declined: 1 };
-  const counts = (cash, salary) => legalActions(...landOn(op, (p) => Object.assign(p, { cash, salary }))).filter((a) => a.type === 'spend').length;
+  const op: Effect = { op: 'splurge', share: 1, per: 1000, gives: 'renown', amount: 1, declined: 1 };
+  const counts = (cash: number, salary: number) => legalActions(...landOn(op, (p) => Object.assign(p, { cash, salary }))).filter((a) => a.type === 'spend').length;
   assert.equal(counts(9000, 3000), 3);
   assert.equal(counts(2500, 8000), 2);
   assert.equal(counts(900, 8000), 0);
@@ -308,7 +312,7 @@ test('splurge: spend up to salary or cash, or lose a point for not spending', ()
 });
 
 test('pay or be sent to a corner: refusing is allowed, and never means bankruptcy', () => {
-  const op = { op: 'payOr', amount: 1500, corner: 'lost' };
+  const op: Effect = { op: 'payOr', amount: 1500, corner: 'lost' };
   const [c, s] = landOn(op, (p) => { p.cash = 2000; });
   assert.equal(apply(c, s, { type: 'pay' }).players[0].cash, 500);
   const sent = apply(c, s, { type: 'refuse' }).players[0];
@@ -345,9 +349,9 @@ test('Opportunity eligibility includes salary collected en route', () => {
     p.cash = 0;
     take(g, p, (k) => k.path === 'farming');
   });
-  const next = act(s, legalActions(content, s).find((a) => a.type === 'invite'));
+  const next = act(s, legalActions(content, s).find((a) => a.type === 'invite')!);
   assert.equal(next.players[0].cash, 1000);
-  assert.equal(next.players[0].arrival.path, 'farming');
+  assert.equal(next.players[0].arrival!.path, 'farming');
 });
 
 test('Art Gallery shares one die across paintings and Stock Market rolls for each block', () => {
@@ -368,7 +372,7 @@ test('Art Gallery shares one die across paintings and Stock Market rolls for eac
 });
 
 test('playback follows the dice across Payday one square at a time', () => {
-  const { s, dice } = rolled((g, p) => { p.pos = { ring: 30 }; }, (d) => sum(d) === 5);
+  const { s, dice } = rolled((_, p) => { p.pos = { ring: 30 }; }, (d) => sum(d) === 5);
   assert.deepEqual(s.playback, [{ dice }, ...[31, 0, 1, 2, 3].map((ring) => ({ player: 0, pos: { ring } }))]);
 });
 
@@ -378,14 +382,15 @@ test('playback records career entry before a bonus roll and skips Payday on Moon
     take(g, p, (k) => k.steps === 4);
   });
   const { playback } = act(farm, { type: 'enter', steps: 4 });
+  assert.ok(playback);
   assert.deepEqual(playback.slice(0, 4), [0, 1, 2, 3].map((step) => ({ player: 0, pos: { path: 'farming', step } })));
-  assert.equal(playback[4].dice.length, 1);
+  assert.equal(playback[4].dice?.length, 1);
   const moon = game((g, p) => {
     p.pos = { path: 'moon', step: 11 };
     take(g, p, (k) => k.steps === 3);
   });
   const exit = act(moon, { type: 'knowhow', steps: 3 });
-  assert.deepEqual(exit.playback.map((f) => f.pos), [{ path: 'moon', step: 12 }, { ring: 1 }, { ring: 2 }]);
+  assert.deepEqual(exit.playback?.map((f) => !f.dice && f.pos), [{ path: 'moon', step: 12 }, { ring: 1 }, { ring: 2 }]);
 });
 
 test('the landing preview keeps the original square after a trip to hospital', () => {

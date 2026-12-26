@@ -2,6 +2,11 @@
 // All randomness comes from state.rng, so a seed and action list replay exactly.
 // Board, paths and cards live in `content` (see src/content/).
 
+import type {
+  Action, Card, Choice, Content, Corner, DealAction, DeckId, Effect, GameState, GameView, Goal, LogEvent, Move,
+  Offer, OfferAction, PathId, Pending, Player, Position, Side, Stat,
+} from './types.ts';
+
 export const GOAL_POINTS = 60;
 
 /** An action refused for a reason worth showing to the player. */
@@ -11,18 +16,18 @@ const START_CASH = 1000;
 const START_SALARY = 1000;
 
 // State is plain JSON, and this is faster than structuredClone.
-const clone = (o) => JSON.parse(JSON.stringify(o));
+const clone = <T>(o: T): T => JSON.parse(JSON.stringify(o));
 
 // ---------- randomness ----------
 
-function random(s) {
+function random(s: GameState) {
   s.rng = (s.rng + 0x6d2b79f5) | 0;
   let t = Math.imul(s.rng ^ (s.rng >>> 15), 1 | s.rng);
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
-const die = (s) => 1 + Math.floor(random(s) * 6);
-function shuffle(s, cards) {
+const die = (s: GameState) => 1 + Math.floor(random(s) * 6);
+function shuffle(s: GameState, cards: Card[]) {
   for (let i = cards.length - 1; i > 0; i--) {
     const j = Math.floor(random(s) * (i + 1));
     [cards[i], cards[j]] = [cards[j], cards[i]];
@@ -32,25 +37,26 @@ function shuffle(s, cards) {
 
 // ---------- setup ----------
 
-export function isGoal(goal) {
-  const parts = [goal?.coin, goal?.renown, goal?.joy];
+export function isGoal(goal: unknown): goal is Goal {
+  const { coin, renown, joy } = (goal ?? {}) as Goal;
+  const parts = [coin, renown, joy];
   return parts.every((n) => Number.isInteger(n) && n >= 0) && parts.reduce((a, b) => a + b) === GOAL_POINTS;
 }
 
-export function createGame(content, { players, seed = 1 }) {
+interface Setup { players: { name: string; goal: Goal }[]; seed?: number }
+
+export function createGame(content: Content, { players, seed = 1 }: Setup): GameState {
   if (players.length < 2 || players.length > 6) throw new Error('2 to 6 players');
   if (!players.every((p) => isGoal(p.goal))) {
     throw new Error(`Goal must be whole numbers adding up to ${GOAL_POINTS}`);
   }
-  const s = {
+  const s: GameState = {
     rng: seed | 0, turnNo: 1, active: 0, queue: [], pending: null, again: false,
-    offers: [], nextOffer: 1, winner: null, log: [], decks: {}, players: [],
+    offers: [], nextOffer: 1, winner: null, log: [], decks: { invite: [], knowhow: [] }, players: [],
   };
-  for (const deck of ['invite', 'knowhow']) {
-    const cards = content.decks[deck].flatMap(({ count, ...card }) =>
-      Array.from({ length: count }, () => ({ ...card, deck })));
-    cards.forEach((card, i) => { card.id = `${deck}-${i}`; });
-    s.decks[deck] = shuffle(s, cards);
+  for (const deck of ['invite', 'knowhow'] as const) {
+    const cards = content.decks[deck].flatMap(({ count, ...card }) => Array.from({ length: count }, () => card));
+    s.decks[deck] = shuffle(s, cards.map((card, i) => ({ ...card, deck, id: `${deck}-${i}` }) as Card));
   }
   s.players = players.map(({ name, goal }) => ({ name, goal: { ...goal }, ...fresh(content) }));
 
@@ -63,26 +69,25 @@ export function createGame(content, { players, seed = 1 }) {
   return s;
 }
 
-const fresh = (c) => ({
+const fresh = (c: Content): Omit<Player, 'name' | 'goal'> => ({
   cash: START_CASH, salary: START_SALARY, renown: 0, joy: 0, cards: [], experience: {},
   degree: null, pos: { ring: cornerAt(c, 'payday') }, arrival: null, doubleJoy: false, skip: 0,
 });
 
 // ---------- lookups ----------
 
-const cornerAt = (c, corner) => c.ring.findIndex((x) => x.corner === corner);
-const entranceAt = (c, path) => c.ring.findIndex((x) => x.entrance === path);
-const inPath = (p) => p.pos.path !== undefined;
-const held = (p, ids) => p.cards.filter((k) => ids.includes(k.id));
+const cornerAt = (c: Content, corner: Corner) => c.ring.findIndex((x) => x.corner === corner);
+const entranceAt = (c: Content, path: PathId) => c.ring.findIndex((x) => x.entrance === path);
+const held = (p: Player, ids: string[]) => p.cards.filter((k) => ids.includes(k.id));
 /** Whichever of two players is not on turn. */
-export const offTurn = (s, a, b) => (a === s.active ? b : a);
-const samePos = (a, b) => a.ring === b.ring && a.path === b.path && a.step === b.step;
-const ringSpace = (c, p) => (inPath(p) ? null : c.ring[p.pos.ring]);
-const isHealer = (c, p) => p.degree !== null && p.degree === c.academy.healer;
-const isRetired = (p) => Object.values(p.experience).some((n) => n >= 3);
+export const offTurn = (s: GameView, a: number, b: number) => (a === s.active ? b : a);
+const samePos = (a: Position, b: Position) => a.ring === b.ring && a.path === b.path && a.step === b.step;
+const ringSpace = (c: Content, p: Player) => (p.pos.path ? null : c.ring[p.pos.ring]);
+const isHealer = (c: Content, p: Player) => p.degree !== null && p.degree === c.academy.healer;
+const isRetired = (p: Player) => Object.values(p.experience).some((n) => n >= 3);
 
 /** How a player may enter a path right now, or null if they can't. */
-export function entryRoute(c, p, path, card = p.arrival) {
+export function entryRoute(c: Content, p: Player, path: PathId, card: { free?: boolean } | null = p.arrival) {
   const def = c.paths[path];
   if (path === c.academy.path && p.degree) return null;
   if (card?.free) return { fee: 0 };
@@ -93,7 +98,7 @@ export function entryRoute(c, p, path, card = p.arrival) {
 
 // The bank uses whole pounds and rounds fractional losses in the player’s favour.
 /** Fee to leave a penalty corner on any roll, or null if it can't be paid. */
-function releaseFee(c, p) {
+function releaseFee(c: Content, p: Player) {
   const corner = ringSpace(c, p)?.corner;
   if (corner === 'infirmary') {
     const fee = isHealer(c, p) ? 0 : Math.floor(p.salary / 2);
@@ -104,20 +109,20 @@ function releaseFee(c, p) {
 }
 
 /** Clockwise distance to a ring space. Path positions count from the entrance. */
-function distanceTo(c, p, target) {
-  const from = inPath(p) ? entranceAt(c, p.pos.path) : p.pos.ring;
+function distanceTo(c: Content, p: Player, target: number) {
+  const from = p.pos.path ? entranceAt(c, p.pos.path) : p.pos.ring;
   const d = (target - from + c.ring.length) % c.ring.length;
-  return d === 0 && inPath(p) ? c.ring.length : d;
+  return d === 0 && p.pos.path ? c.ring.length : d;
 }
 
-function inviteActions(c, p, cards) {
-  const actions = [];
+function inviteActions(c: Content, p: Player, cards: Card[]) {
+  const actions: Move[] = [];
   for (const card of cards) {
     if (card.kind === 'holiday') {
       if (distanceTo(c, p, cornerAt(c, 'holiday'))) actions.push({ type: 'invite', card: card.id });
       continue;
     }
-    const paths = card.kind === 'any' ? Object.keys(c.paths) : [card.path];
+    const paths = card.path ? [card.path] : Object.keys(c.paths) as PathId[];
     for (const path of paths) {
       const target = entranceAt(c, path);
       const distance = distanceTo(c, p, target);
@@ -134,14 +139,14 @@ function inviteActions(c, p, cards) {
 // ---------- legal actions ----------
 
 /** Every move open to the active player. Deals and voluntary bankruptcy are separate. */
-export function legalActions(c, s) {
+export function legalActions(c: Content, s: GameView): Move[] {
   if (s.winner !== null) return [];
   const p = s.players[s.active];
-  if (s.pending) return pendingActions(c, s, p);
+  if (s.pending) return pendingActions(c, s.pending, p);
 
   const corner = ringSpace(c, p)?.corner;
   if (corner === 'infirmary' || corner === 'lost') {
-    const actions = [{ type: 'roll' }];
+    const actions: Move[] = [{ type: 'roll' }];
     if (releaseFee(c, p) !== null) {
       actions.push({ type: 'payAndRoll' });
       if (isRetired(p)) actions.push({ type: 'holiday' });
@@ -150,59 +155,60 @@ export function legalActions(c, s) {
   }
 
   const steps = s.usedExperience ? [] : [...new Set(p.cards
-    .filter((k) => k.deck === 'knowhow' && k.drawn !== s.turnNo).map((k) => k.steps))].sort();
+    .flatMap((k) => (k.deck === 'knowhow' && k.drawn !== s.turnNo ? [k.steps] : [])))].sort();
   const entrance = ringSpace(c, p)?.entrance;
-  const enter = entrance && entryRoute(c, p, entrance)
-    ? [{ type: 'enter' }, ...steps.map((n) => ({ type: 'enter', steps: n }))] : [];
+  const enter: Move[] = entrance && entryRoute(c, p, entrance)
+    ? [{ type: 'enter' }, ...steps.map((n) => ({ type: 'enter' as const, steps: n }))] : [];
   if (p.arrival) return enter.length ? enter : [{ type: 'bankrupt' }]; // came by invitation: must go in
 
-  const actions = [...enter, { type: 'roll' }, ...steps.map((n) => ({ type: 'knowhow', steps: n }))];
+  const actions: Move[] = [...enter, { type: 'roll' }, ...steps.map((n) => ({ type: 'knowhow' as const, steps: n }))];
   actions.push(...inviteActions(c, p, p.cards.filter((k) => k.deck === 'invite')));
   if (isRetired(p) && corner !== 'holiday') actions.push({ type: 'holiday' });
   return actions;
 }
 
 /** Do something up to `max` times, or not at all. */
-const upTo = (max, type) =>
+const upTo = (max: number, type: 'gamble' | 'spend'): Move[] =>
   [...Array.from({ length: max }, (_, i) => ({ type, count: i + 1 })), { type: 'pass' }];
 
-function pendingActions(c, s, p) {
-  const q = s.pending;
+function pendingActions(c: Content, q: Pending, p: Player): Move[] {
   switch (q.type) {
     case 'bump':
       return [{ type: 'bump', target: q.targets[0] }, { type: 'spare', target: q.targets[0] }];
     case 'invite':
       return [...inviteActions(c, p, held(p, q.cards)), { type: 'pass' }];
     case 'degree':
-      return q.options.map((degree) => ({ type: 'degree', degree }));
+      return q.options.map((degree) => ({ type: 'degree' as const, degree }));
     case 'stay':
       return [{ type: 'stay' }, { type: 'leave' }];
     case 'pay':
-      return [...(p.cash >= q.amount ? [{ type: 'pay' }] : []), { type: 'bankrupt' }];
+      return [...(p.cash >= q.amount ? [{ type: 'pay' as const }] : []), { type: 'bankrupt' }];
     case 'shop':
-      return [...q.tiers.flatMap((t, tier) => (p.cash >= t.cost ? [{ type: 'buy', tier }] : [])),
+      return [...q.tiers.flatMap((t, tier) => (p.cash >= t.cost ? [{ type: 'buy' as const, tier }] : [])),
         { type: 'pass' }];
     case 'gamble':
       return upTo(Math.min(q.limit ?? Infinity, Math.floor(p.cash / q.cost)), 'gamble');
     case 'splurge': // spend as much as you like, up to a share of salary
       return upTo(Math.floor(Math.min(p.cash, p.salary * q.share) / q.per), 'spend');
     case 'payOr':
-      return [...(p.cash >= q.amount ? [{ type: 'pay' }] : []), { type: 'refuse' }];
-    default: throw new Error(`Unknown choice ${q.type}`);
+      return [...(p.cash >= q.amount ? [{ type: 'pay' as const }] : []), { type: 'refuse' }];
   }
 }
 
 // ---------- applying actions ----------
 
-const key = (o) => JSON.stringify(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)));
+const key = (o: Action) => JSON.stringify(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)));
 
-export function apply(c, state, action) {
+/** An offer can also be tried on a player's own view, to check it before sending it. */
+export function apply(c: Content, state: GameState, action: Action): GameState;
+export function apply(c: Content, state: GameView, action: OfferAction): GameView;
+export function apply(c: Content, state: GameView, action: Action) {
   if (state.winner !== null) throw new Error('The game is over');
-  const s = clone(state);
+  const s = clone(state) as GameState;
   // Only the latest action is animated. Never infer a route from its endpoint:
   // a landing can trigger another roll or send a pawn directly to a corner.
   s.playback = [];
-  if (['offer', 'accept', 'decline'].includes(action.type)) {
+  if (action.type === 'offer' || action.type === 'accept' || action.type === 'decline') {
     deal(c, s, action);
   } else if (action.type === 'bankrupt' && action.player !== undefined) {
     if (!s.players[action.player]) throw new Error('No such player');
@@ -211,21 +217,21 @@ export function apply(c, state, action) {
     if (!legalActions(c, s).some((a) => key(a) === key(action))) {
       throw new Error(`Illegal action ${JSON.stringify(action)}`);
     }
-    if (s.pending) resolvePending(c, s, action);
-    else takeTurn(c, s, action);
+    if (s.pending) resolvePending(c, s, s.pending, action as Move);
+    else takeTurn(c, s, action as Move);
   }
   checkWin(s, state.active);
   return s;
 }
 
-function takeTurn(c, s, action) {
+function takeTurn(c: Content, s: GameState, action: Move) {
   const p = s.players[s.active];
   const corner = ringSpace(c, p)?.corner;
   switch (action.type) {
     case 'bankrupt': bankrupt(c, s, s.active); return;
     case 'roll': case 'payAndRoll': {
       if (action.type === 'payAndRoll') payRelease(c, s, p);
-      if (inPath(p)) { move(c, s, rollOne(s)); break; }
+      if (p.pos.path) { move(c, s, rollOne(s)); break; }
       const [a, b] = rollDice(s, 2);
       const total = a + b;
       const stuck = action.type === 'roll' && (
@@ -241,8 +247,8 @@ function takeTurn(c, s, action) {
       move(c, s, action.steps);
       break;
     case 'enter': {
-      const path = ringSpace(c, p).entrance;
-      p.cash -= entryRoute(c, p, path).fee;
+      const path = ringSpace(c, p)!.entrance!;
+      p.cash -= entryRoute(c, p, path)!.fee;
       p.doubleJoy = !!p.arrival?.doubleJoy;
       p.arrival = null;
       p.pos = { path, step: -1 };
@@ -259,60 +265,69 @@ function takeTurn(c, s, action) {
   run(c, s);
 }
 
-function resolvePending(c, s, action) {
+// The action is known to be legal, so its type says which choice is being answered.
+function resolvePending(c: Content, s: GameState, q: Pending, action: Move) {
   const p = s.players[s.active];
-  const q = s.pending;
   s.pending = null;
   switch (action.type) {
     case 'bump': case 'spare':
       if (action.type === 'bump') sendTo(c, s, action.target, 'lost');
-      dropBumpTarget(s, q, action.target);
+      dropBumpTarget(s, q as Choice<'bump'>, action.target);
       break;
     case 'invite': useInvite(c, s, action); break;
-    case 'degree': p.degree = action.degree; note(s, 'degree', { degree: action.degree }); break;
+    case 'degree': p.degree = action.degree; note(s, { event: 'degree', degree: action.degree }); break;
     case 'stay': gain(s, p, 'joy', 2); break;
-    case 'leave': move(c, s, q.total); break;
-    case 'pay': p.cash -= q.amount; note(s, 'pay', { amount: q.amount }); break;
-    case 'buy': {
-      const tier = q.tiers[action.tier];
-      p.cash -= tier.cost;
-      gain(s, p, q.gives, tier.amount);
+    case 'leave': move(c, s, (q as Choice<'stay'>).total); break;
+    case 'pay': {
+      const { amount } = q as Choice<'pay' | 'payOr'>;
+      p.cash -= amount;
+      note(s, { event: 'pay', amount });
       break;
     }
-    case 'gamble':
-      p.cash -= q.cost * action.count;
-      if (q.sharedRoll) gain(s, p, q.gives, action.count * q.perPip * rollOne(s));
-      else for (let i = 0; i < action.count; i++) gain(s, p, q.gives, q.perPip * rollOne(s));
+    case 'buy': {
+      const { tiers, gives } = q as Choice<'shop'>;
+      const tier = tiers[action.tier];
+      p.cash -= tier.cost;
+      gain(s, p, gives, tier.amount);
       break;
+    }
+    case 'gamble': {
+      const { cost, gives, perPip, sharedRoll } = q as Choice<'gamble'>;
+      p.cash -= cost * action.count;
+      if (sharedRoll) gain(s, p, gives, action.count * perPip * rollOne(s));
+      else for (let i = 0; i < action.count; i++) gain(s, p, gives, perPip * rollOne(s));
+      break;
+    }
     case 'bankrupt': bankrupt(c, s, s.active); return;
-    case 'spend':
-      p.cash -= q.per * action.count;
-      gain(s, p, q.gives, q.amount * action.count);
+    case 'spend': {
+      const { per, gives, amount } = q as Choice<'splurge'>;
+      p.cash -= per * action.count;
+      gain(s, p, gives, amount * action.count);
       break;
-    case 'refuse': sendTo(c, s, s.active, q.corner); break;
-    case 'pass': if (q.declined) gain(s, p, q.gives, -q.declined); break;
+    }
+    case 'refuse': sendTo(c, s, s.active, (q as Choice<'payOr'>).corner); break;
+    case 'pass': if (q.type === 'splurge') gain(s, p, q.gives, -q.declined); break;
   }
   run(c, s);
 }
 
-function dropBumpTarget(s, q, target) {
+function dropBumpTarget(s: GameState, q: Choice<'bump'>, target: number) {
   const targets = q.targets.filter((t) => t !== target);
   if (targets.length) s.queue.unshift({ type: 'bump', targets });
 }
 
 /** Settle one player's part of a pending bump, then carry on with the turn. */
-function settleBump(c, s, target) {
-  const q = s.pending;
+function settleBump(c: Content, s: GameState, q: Choice<'bump'>, target: number) {
   s.pending = null;
   dropBumpTarget(s, q, target);
   run(c, s);
 }
 
 /** Work through queued steps until one needs a decision, then finish the turn. */
-function run(c, s) {
+function run(c: Content, s: GameState) {
   const p = s.players[s.active];
   while (s.queue.length) {
-    const q = s.queue.shift();
+    const q = s.queue.shift()!;
     if (q.type === 'effect') { effect(c, s, q.effect); continue; }
     if (q.type === 'invite' && !inviteActions(c, p, held(p, q.cards)).length) continue;
     s.pending = q;
@@ -322,7 +337,7 @@ function run(c, s) {
   endTurn(s);
 }
 
-function endTurn(s) {
+function endTurn(s: GameState) {
   Object.assign(s, { queue: [], pending: null, again: false, usedExperience: false, offers: [] });
   s.turnNo += 1;
   for (;;) {
@@ -335,23 +350,24 @@ function endTurn(s) {
 
 // ---------- movement ----------
 
-function rollDice(s, n) {
+function rollDice(s: GameState, n: number) {
   const dice = Array.from({ length: n }, () => die(s));
-  s.playback.push({ dice });
-  note(s, 'roll', { dice });
+  s.playback!.push({ dice });
+  note(s, { event: 'roll', dice });
   return dice;
 }
 
-const rollOne = (s) => rollDice(s, 1)[0];
+const rollOne = (s: GameState) => rollDice(s, 1)[0];
 
-function move(c, s, steps) {
+function move(c: Content, s: GameState, steps: number) {
   const p = s.players[s.active];
   p.arrival = null;
-  if (inPath(p)) {
-    const { path } = p.pos;
+  const { pos } = p;
+  if (pos.path) {
+    const { path } = pos;
     const def = c.paths[path];
-    while (steps > 0 && p.pos.step + 1 < def.spaces.length) {
-      p.pos.step++;
+    while (steps > 0 && pos.step + 1 < def.spaces.length) {
+      pos.step++;
       recordStep(s);
       steps--;
     }
@@ -367,55 +383,56 @@ function move(c, s, steps) {
   land(c, s);
 }
 
-function recordStep(s, player = s.active) {
-  s.playback.push({ player, pos: { ...s.players[player].pos } });
+function recordStep(s: GameState, player = s.active) {
+  s.playback!.push({ player, pos: { ...s.players[player].pos } });
 }
 
-function advance(c, s, p, steps) {
+function advance(c: Content, s: GameState, p: Player, steps: number) {
+  const { pos } = p;
+  if (pos.path) return; // still on the path, with no steps left
   const payday = cornerAt(c, 'payday');
   for (let i = 1; i <= steps; i++) {
-    p.pos.ring = (p.pos.ring + 1) % c.ring.length;
+    pos.ring = (pos.ring + 1) % c.ring.length;
     recordStep(s);
-    if (p.pos.ring === payday) gain(s, p, 'cash', p.salary * (i === steps ? 2 : 1));
+    if (pos.ring === payday) gain(s, p, 'cash', p.salary * (i === steps ? 2 : 1));
   }
 }
 
 /** Move clockwise to a ring space, leaving any path unfinished. */
-function travel(c, s, target) {
+function travel(c: Content, s: GameState, target: number) {
   const p = s.players[s.active];
   const steps = distanceTo(c, p, target);
-  if (inPath(p)) p.pos = { ring: entranceAt(c, p.pos.path) };
+  if (p.pos.path) p.pos = { ring: entranceAt(c, p.pos.path) };
   p.arrival = null;
   p.doubleJoy = false;
   advance(c, s, p, steps);
   land(c, s);
 }
 
-function land(c, s) {
+function land(c: Content, s: GameState) {
   const p = s.players[s.active];
-  const space = ringSpace(c, p);
-  const landed = space ?? c.paths[p.pos.path].spaces[p.pos.step];
+  const landed = p.pos.path ? c.paths[p.pos.path].spaces[p.pos.step] : c.ring[p.pos.ring];
   // Keep the actual landing even if the square immediately sends the pawn away.
   s.landing = { id: (s.landing?.id ?? 0) + 1, player: s.active, pos: { ...p.pos } };
-  note(s, 'land', { name: landed.name });
+  note(s, { event: 'land', name: landed.name });
   const targets = s.players.flatMap((o, i) => (i !== s.active && samePos(o.pos, p.pos) ? [i] : []));
   if (targets.length) s.queue.unshift({ type: 'bump', targets });
-  let effects = landed.effects ?? [];
-  if (space?.entrance === c.academy.path && p.degree) effects = [{ op: 'again' }];
-  s.queue.push(...effects.map((e) => ({ type: 'effect', effect: e })));
+  let effects: Effect[] = landed.effects ?? [];
+  if (landed.entrance === c.academy.path && p.degree) effects = [{ op: 'again' }];
+  s.queue.push(...effects.map((effect) => ({ type: 'effect' as const, effect })));
 }
 
-function sendTo(c, s, index, corner) {
+function sendTo(c: Content, s: GameState, index: number, corner: Corner) {
   const p = s.players[index];
   p.pos = { ring: cornerAt(c, corner) };
   recordStep(s, index);
   p.arrival = null;
   p.doubleJoy = false;
-  note(s, 'sent', { player: index, corner });
+  note(s, { event: 'sent', player: index, corner });
 }
 
-function complete(c, s, p, path) {
-  note(s, 'complete', { path });
+function complete(c: Content, s: GameState, p: Player, path: PathId) {
+  note(s, { event: 'complete', path });
   if (path === c.academy.path) {
     p.salary += c.academy.raise;
     const taken = s.players.map((o) => o.degree);
@@ -424,17 +441,18 @@ function complete(c, s, p, path) {
     else p.degree = c.academy.general;
     return;
   }
-  p.experience[path] = (p.experience[path] ?? 0) + 1;
-  draw(c, s, p, 'knowhow', Math.min(3, p.experience[path]));
+  const times = (p.experience[path] ?? 0) + 1;
+  p.experience[path] = times;
+  draw(c, s, p, 'knowhow', Math.min(3, times));
 }
 
 // ---------- cards ----------
 
-function draw(c, s, p, deck, count) {
+function draw(c: Content, s: GameState, p: Player, deck: DeckId, count: number) {
   const pile = s.decks[deck];
-  const cards = [];
+  const cards: Card[] = [];
   for (let looks = pile.length; looks > 0 && cards.length < count; looks--) {
-    const card = pile.shift();
+    const card = pile.shift()!;
     // Once everyone has a degree, academy invitations go back under the deck.
     if (card.path === c.academy.path && s.players.every((o) => o.degree)) pile.push(card);
     else cards.push({ ...card, drawn: s.turnNo });
@@ -443,53 +461,53 @@ function draw(c, s, p, deck, count) {
   return cards.map((k) => k.id);
 }
 
-function discard(s, p, id) {
+function discard(s: GameState, p: Player, id: string) {
   const [card] = p.cards.splice(p.cards.findIndex((k) => k.id === id), 1);
   delete card.drawn;
   s.decks[card.deck].push(card);
   return card;
 }
 
-function spendKnowhow(s, p, steps) {
+function spendKnowhow(s: GameState, p: Player, steps: number) {
   s.usedExperience = true;
   discard(s, p, p.cards.find((k) =>
-    k.deck === 'knowhow' && k.steps === steps && k.drawn !== s.turnNo).id);
+    k.deck === 'knowhow' && k.steps === steps && k.drawn !== s.turnNo)!.id);
 }
 
-function useInvite(c, s, { card: id, path }) {
+function useInvite(c: Content, s: GameState, { card: id, path }: Extract<Move, { type: 'invite' }>) {
   const p = s.players[s.active];
   const card = discard(s, p, id);
-  if (card.kind === 'holiday') { travel(c, s, cornerAt(c, 'holiday')); return; }
+  if (!path) { travel(c, s, cornerAt(c, 'holiday')); return; }
   travel(c, s, entranceAt(c, path));
   p.arrival = { path, free: !!card.free, doubleJoy: !!card.doubleJoy };
 }
 
 // ---------- money, points and effects ----------
 
-function gain(s, p, what, amount) {
+function gain(s: GameState, p: Player, what: Stat, amount: number) {
   const real = what === 'joy' && p.doubleJoy && amount > 0 ? amount * 2 : amount;
   const before = p[what];
   p[what] = Math.max(0, before + real);
-  note(s, 'gain', { player: s.players.indexOf(p), what, amount: p[what] - before });
+  note(s, { event: 'gain', player: s.players.indexOf(p), what, amount: p[what] - before });
 }
 
-function payRelease(c, s, p) {
-  const fee = releaseFee(c, p);
+function payRelease(c: Content, s: GameState, p: Player) {
+  const fee = releaseFee(c, p)!;
   p.cash -= fee;
-  if (ringSpace(c, p).corner !== 'infirmary') return;
+  if (ringSpace(c, p)?.corner !== 'infirmary') return;
   const healer = s.players.find((o) => o !== p && isHealer(c, o));
   if (healer) gain(s, healer, 'cash', fee);
 }
 
-function effect(c, s, e) {
+function effect(c: Content, s: GameState, e: Effect) {
   const p = s.players[s.active];
   switch (e.op) {
     case 'gain': gain(s, p, e.what, e.amount); break;
     case 'gainPerPip': gain(s, p, e.what, e.amount * rollOne(s)); break;
     case 'lose': gain(s, p, e.what, -Math.floor(p[e.what] * e.fraction)); break;
     case 'losePerPip': if (p.cash) gain(s, p, 'cash', -Math.floor(p.cash * e.fraction * rollOne(s))); break;
-    case 'bill': { // share of salary; brackets are [salary up to, fraction]
-      const fraction = e.brackets ? e.brackets.find(([max]) => max === null || p.salary <= max)[1] : e.fraction;
+    case 'bill': {
+      const fraction = e.brackets ? e.brackets.find(([max]) => max === null || p.salary <= max)![1] : e.fraction;
       const amount = Math.floor(p.salary * fraction);
       if (amount > 0) s.queue.unshift({ type: 'pay', amount });
       break;
@@ -502,32 +520,29 @@ function effect(c, s, e) {
     case 'again': s.again = true; break;
     case 'missTurn': p.skip += 1; break;
     case 'send': sendTo(c, s, s.active, e.corner); break;
-    case 'shop': case 'gamble': case 'splurge': case 'payOr': s.queue.unshift({ ...e, type: e.op }); break;
-    default: throw new Error(`Unknown effect ${e.op}`);
+    case 'shop': case 'gamble': case 'splurge': case 'payOr': s.queue.unshift({ ...e, type: e.op } as Pending); break;
   }
 }
 
-function bankrupt(c, s, index) {
+function bankrupt(c: Content, s: GameState, index: number) {
   const p = s.players[index];
   for (const { id } of [...p.cards]) discard(s, p, id);
   Object.assign(p, fresh(c));
   recordStep(s, index);
   s.offers = s.offers.filter((o) => o.from !== index && o.to !== index);
-  note(s, 'bankrupt', { player: index });
+  note(s, { event: 'bankrupt', player: index });
   if (index === s.active) endTurn(s);
-  else if (s.pending?.type === 'bump' && s.pending.targets.includes(index)) settleBump(c, s, index);
+  else if (s.pending?.type === 'bump' && s.pending.targets.includes(index)) settleBump(c, s, s.pending, index);
 }
 
 // ---------- deals ----------
 
-// Offer: { type:'offer', from, to, give:{cash,cards}, get:{cash,cards}, note, spare }
-// `spare: true` means that accepting also settles a pending bump between the two.
-function deal(c, s, a) {
+function deal(c: Content, s: GameState, a: DealAction) {
   if (a.type === 'offer') {
     if (!Number.isInteger(a.to) || !Number.isInteger(a.from) || a.from === a.to || !s.players[a.from] || !s.players[a.to]) throw new Error('Bad offer');
     if (a.from !== s.active && a.to !== s.active) throw new RuleError('One side must be the active player.');
-    const side = (x = {}) => ({ cash: x.cash ?? 0, cards: [...new Set(x.cards ?? [])] });
-    const offer = { id: s.nextOffer++, from: a.from, to: a.to, give: side(a.give), get: side(a.get),
+    const side = (x: Partial<Side> = {}): Side => ({ cash: x.cash ?? 0, cards: [...new Set(x.cards ?? [])] });
+    const offer: Offer = { id: s.nextOffer++, from: a.from, to: a.to, give: side(a.give), get: side(a.get),
       note: a.note ?? '', spare: !!a.spare };
     checkDeal(s, offer);
     s.offers.push(offer);
@@ -544,12 +559,12 @@ function deal(c, s, a) {
   const to = s.players[offer.to];
   hand(from, to, offer.give);
   hand(to, from, offer.get);
-  note(s, 'deal', { from: offer.from, to: offer.to, give: offer.give, get: offer.get, terms: offer.note });
-  if (offer.spare) settleBump(c, s, offTurn(s, offer.from, offer.to));
+  note(s, { event: 'deal', from: offer.from, to: offer.to, give: offer.give, get: offer.get, terms: offer.note });
+  if (offer.spare) settleBump(c, s, s.pending as Choice<'bump'>, offTurn(s, offer.from, offer.to));
 }
 
-function checkDeal(s, o) {
-  for (const [who, side] of [[o.from, o.give], [o.to, o.get]]) {
+function checkDeal(s: GameState, o: Offer) {
+  for (const [who, side] of [[o.from, o.give], [o.to, o.get]] as const) {
     const p = s.players[who];
     if (!Number.isInteger(side.cash) || side.cash < 0 || p.cash < side.cash) throw new RuleError('Not enough cash.');
     if (!side.cards.every((id) => p.cards.some((k) => k.id === id))) throw new RuleError('Card not held.');
@@ -559,7 +574,7 @@ function checkDeal(s, o) {
   }
 }
 
-function hand(from, to, { cash, cards }) {
+function hand(from: Player, to: Player, { cash, cards }: Side) {
   from.cash -= cash;
   to.cash += cash;
   for (const id of cards) to.cards.push(...from.cards.splice(from.cards.findIndex((k) => k.id === id), 1));
@@ -567,11 +582,11 @@ function hand(from, to, { cash, cards }) {
 
 // ---------- winning, logging, views ----------
 
-const hasWon = ({ goal, cash, renown, joy }) =>
+const hasWon = ({ goal, cash, renown, joy }: Player) =>
   goal && cash >= goal.coin * 1000 && renown >= goal.renown && joy >= goal.joy;
 
 /** Checked after every action (rival goals are null in a player's view). The player whose turn it is wins ties. */
-function checkWin(s, active) {
+function checkWin(s: GameState, active: number) {
   for (let i = 0; i < s.players.length; i++) {
     const index = (active + i) % s.players.length;
     const p = s.players[index];
@@ -579,13 +594,13 @@ function checkWin(s, active) {
   }
 }
 
-function note(s, event, data) {
-  s.log.push({ turn: s.turnNo, player: s.active, event, ...data });
+function note(s: GameState, event: LogEvent) {
+  s.log.push({ turn: s.turnNo, player: s.active, ...event });
   if (s.log.length > 60) s.log.shift();
 }
 
 /** What one player may see: no rival goals, deck order or random state. */
-export function viewFor(state, player) {
+export function viewFor(state: GameState, player: number): GameView {
   const { rng, decks, ...s } = clone(state);
   if (s.winner === null) s.players.forEach((p, i) => {
     if (i !== player) p.goal = null;

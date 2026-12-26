@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import content from '../src/content/careers.js';
-import { layout } from '../src/ui/board.js';
-import { balanceFormula } from '../src/ui/formula.js';
+import content from '../src/content/careers.ts';
+import type { PathId } from '../src/types.ts';
+import { layout } from '../src/ui/board.ts';
+import { balanceFormula } from '../src/ui/formula.ts';
 
 test('sliders preserve the chosen target and use Happiness for the remainder', () => {
   assert.deepEqual(balanceFormula([27, 20, 20], 0), [27, 20, 13]);
@@ -24,14 +25,14 @@ test('printed paths use distinct neighbouring cells and meet their entrances and
   const { lanes, ring } = layout(content);
   const seen = new Set();
   for (const [id, { steps, start, exit }] of Object.entries(lanes)) {
-    assert.equal(steps.length, content.paths[id].spaces.length);
+    assert.equal(steps.length, content.paths[id as PathId].spaces.length);
     for (const [i, p] of steps.entries()) {
       const key = JSON.stringify(p);
       assert.ok(!seen.has(key), id);
       seen.add(key);
       if (i) assert.equal(Math.abs(p.x - steps[i - 1].x) + Math.abs(p.y - steps[i - 1].y), 100);
     }
-    for (const [p, q] of [[steps[0], ring[start]], [steps.at(-1), ring[exit]]]) {
+    for (const [p, q] of [[steps[0], ring[start]], [steps.at(-1)!, ring[exit]]]) {
       assert.deepEqual([Math.abs(p.x - q.x), Math.abs(p.y - q.y)].sort((a, b) => a - b), [50, 200], id);
     }
   }

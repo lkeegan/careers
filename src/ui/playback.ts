@@ -1,11 +1,16 @@
-import { boardSpot, placeTokens, turned } from './board.js';
-import { rotations, standUp } from './motion.js';
+import { boardSpot, placeTokens, turned } from './board.ts';
+import { rotations, standUp } from './motion.ts';
+import type { Board } from './board.ts';
+import type { Timing } from './motion.ts';
+import type { Frame, GameView, Player, Position } from '../types.ts';
+
+type Step = Extract<Frame, { pos: Position }>;
 
 // Opposite faces add to seven. Each pip occupies one cell of a 3×3 grid.
 const pips = [[5], [1, 9], [1, 5, 9], [1, 3, 7, 9], [1, 3, 5, 7, 9], [1, 3, 4, 6, 7, 9]];
 const angles = [[0, 0], [0, 90], [90, 0], [-90, 0], [0, -90], [180, 0]];
 
-function face(value) {
+function face(value: number) {
   const node = document.createElement('span');
   node.className = 'die';
   node.setAttribute('role', 'img');
@@ -18,13 +23,13 @@ function face(value) {
   return node;
 }
 
-export function showDice(container, values) {
+export function showDice(container: HTMLElement, values: number[]) {
   container.replaceChildren(...values.map(face));
 }
 
 // Use the server's roll for the final orientation. Spin around both axes
 // and let the dice settle with a smaller second bounce.
-function roll(container, dice, duration) {
+function roll(container: HTMLElement, dice: number[], duration: number) {
   const cubes = dice.map((value, i) => {
     const cube = document.createElement('div');
     cube.className = 'cube';
@@ -34,7 +39,7 @@ function roll(container, dice, duration) {
       cube.append(side);
     });
     const [x, y] = angles[value - 1];
-    const pose = (turn, lift) => `translateY(${lift}px) rotateY(${turn * (i ? -540 : 540) - y}deg) rotateX(${turn * 720 - x}deg)`;
+    const pose = (turn: number, lift: number) => `translateY(${lift}px) rotateY(${turn * (i ? -540 : 540) - y}deg) rotateX(${turn * 720 - x}deg)`;
     cube.animate({ transform: [pose(1, -15), pose(.62, -42), pose(.28, 0), pose(.12, -13), pose(0, 0)] },
       { duration: duration * .8, easing: 'ease-out', fill: 'forwards' });
     return cube;
@@ -43,36 +48,36 @@ function roll(container, dice, duration) {
 }
 
 // Keep one stride cycle going across all the squares in a single run.
-async function runPawn(board, positions, active, steps, duration, signal) {
+async function runPawn(board: Board, positions: Player[], active: number, steps: Step[], duration: number, signal: AbortSignal) {
   const player = steps[0].player;
-  const pawn = board.tokens.children[player];
-  const body = pawn.querySelector('.body');
-  const legs = pawn.querySelector('.legs');
-  const animations = [];
-  const animate = (node, frames, options) => {
+  const pawn = board.tokens.children[player] as SVGGElement;
+  const body = pawn.querySelector<SVGGElement>('.body')!;
+  const legs = pawn.querySelector<SVGGElement>('.legs')!;
+  const animations: Animation[] = [];
+  const animate = (node: Element, frames: PropertyIndexedKeyframes, options: Timing) => {
     const animation = node.animate(frames, options);
     animations.push(animation);
     return animation;
   };
   const cancel = () => animations.forEach((animation) => animation.cancel());
   signal.addEventListener('abort', cancel, { once: true });
-  const extend = async (out) => {
-    const options = { duration: 265, easing: 'ease-in-out', fill: 'both', direction: out ? 'normal' : 'reverse' };
+  const extend = async (out: boolean) => {
+    const options: Timing = { duration: 265, easing: 'ease-in-out', fill: 'both', direction: out ? 'normal' : 'reverse' };
     await standUp(animate, body, legs, options).finished;
   };
-  const across = (pos) => turned(boardSpot(board.lay, pos)).x;
+  const across = (pos: Position) => turned(boardSpot(board.lay, pos)).x;
   let facing = across(steps[0].pos) < across(positions[player].pos) ? -1 : 1;
   try {
     legs.style.scale = `${facing} 1`;
     legs.removeAttribute('visibility');
     await extend(true);
     const cycle = Math.min(420, duration);
-    const stride = (node, angles, delay) => animate(node, { transform: rotations(angles) },
+    const stride = (node: Element, angles: number[], delay: number) => animate(node, { transform: rotations(angles) },
       { duration: cycle, iterations: Infinity, delay });
     pawn.querySelectorAll('.thigh').forEach((thigh, i) => {
       const delay = -i * cycle / 2;
       stride(thigh, [-54, -27, 6, 28, 36, 15, -24, -48, -54], delay);
-      stride(thigh.querySelector('.shin'), [28, 14, 12, 18, 42, 88, 100, 70, 28], delay);
+      stride(thigh.querySelector('.shin')!, [28, 14, 12, 18, 42, 88, 100, 70, 28], delay);
     });
     animate(body, { translate: ['0 0', '0 -8px', '0 0'] },
       { duration: cycle / 2, iterations: Infinity, easing: 'ease-in-out' });
@@ -87,7 +92,7 @@ async function runPawn(board, positions, active, steps, duration, signal) {
       await animate(pawn, { transform: [start, pawn.style.transform] }, { duration }).finished;
     }
     // Blend the final stride back to a standing pose as the body lowers.
-    const settle = { duration: 170, easing: 'ease-out', fill: 'forwards' };
+    const settle: Timing = { duration: 170, easing: 'ease-out', fill: 'forwards' };
     for (const joint of legs.querySelectorAll('.thigh, .shin')) {
       animate(joint, { transform: [getComputedStyle(joint).transform, 'rotate(0deg)'] }, settle);
     }
@@ -106,9 +111,9 @@ async function runPawn(board, positions, active, steps, duration, signal) {
   }
 }
 
-export async function playMove(board, before, frames, signal) {
-  const overlay = document.getElementById('rolling');
-  const dice = document.getElementById('dice');
+export async function playMove(board: Board, before: GameView, frames: Frame[], signal: AbortSignal) {
+  const overlay = document.getElementById('rolling')!;
+  const dice = document.getElementById('dice')!;
   const positions = before.players.map((p) => ({ ...p }));
   const stepDuration = Math.min(760, 11200 / frames.length);
   const rolls = frames.filter((f) => f.dice).length;
@@ -126,6 +131,6 @@ export async function playMove(board, before, frames, signal) {
     }
     const start = i;
     while (frames[i + 1]?.player === frame.player) i++;
-    await runPawn(board, positions, before.active, frames.slice(start, i + 1), stepDuration, signal);
+    await runPawn(board, positions, before.active, frames.slice(start, i + 1) as Step[], stepDuration, signal);
   }
 }

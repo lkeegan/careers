@@ -1,5 +1,7 @@
 // Connection to an online room, with automatic reconnecting.
 
+import type { ClientMessage, RoomView, ServerMessage } from '../server/room.ts';
+
 /** The secret that proves which seat is ours. Kept on this device. */
 function seatToken() {
   const key = 'careers-seat';
@@ -11,24 +13,31 @@ function seatToken() {
   return token;
 }
 
-export function connect({ onRoom, onError, onStatus }) {
-  const url = new URL('/api/socket', document.querySelector('meta[name="worker"]').content || location.origin);
+interface Handlers {
+  onRoom(room: RoomView): void;
+  onError(message: string): void;
+  onStatus(connected: boolean): void;
+}
+
+export function connect({ onRoom, onError, onStatus }: Handlers) {
+  const url = new URL('/api/socket', document.querySelector<HTMLMetaElement>('meta[name="worker"]')!.content || location.origin);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-  let ws;
+  let ws: WebSocket;
   let retry = 0;
-  let timer;
+  let timer: ReturnType<typeof setTimeout>;
   let heard = 0;
 
+  const post = (msg: ClientMessage) => ws.send(JSON.stringify(msg));
   const open = () => {
     clearTimeout(timer);
     ws = new WebSocket(url);
     const mine = ws;
-    ws.onopen = () => { heard = Date.now(); ws.send(JSON.stringify({ type: 'hello', token: seatToken() })); };
+    ws.onopen = () => { heard = Date.now(); post({ type: 'hello', token: seatToken() }); };
     ws.onmessage = ({ data }) => {
       if (mine !== ws) return;
       heard = Date.now();
       if (data === 'pong') return;
-      const msg = JSON.parse(data);
+      const msg: ServerMessage = JSON.parse(data);
       retry = 0;
       onStatus(true);
       if (msg.type === 'room') onRoom(msg); else onError(msg.message);
@@ -50,9 +59,10 @@ export function connect({ onRoom, onError, onStatus }) {
   open();
 
   return {
-    send(msg) {
+    /** Returns false if there is no connection. */
+    send(msg: ClientMessage) {
       if (ws.readyState !== WebSocket.OPEN) return false;
-      ws.send(JSON.stringify(msg));
+      post(msg);
       return true;
     },
   };

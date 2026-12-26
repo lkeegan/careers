@@ -1,15 +1,17 @@
-const gain = (what, amount) => ({ op: 'gain', what, amount });
-const pips = (what, amount) => ({ op: 'gainPerPip', what, amount });
-const lose = (what, fraction) => ({ op: 'lose', what, fraction });
-const draw = (deck, count) => ({ op: 'draw', deck, count });
-const send = (corner) => ({ op: 'send', corner });
-const again = { op: 'again' };
-const missTurn = { op: 'missTurn' };
-const at = (name, ...effects) => ({ name, effects });
-const opportunity = at('Opportunity Knocks', draw('invite', 1));
-const entrance = (name, path) => ({ name, entrance: path });
+import type { Content, Corner, DeckId, Effect, EffectSpace, PathId, RingSpace, Stat } from '../types.ts';
 
-export default {
+const gain = (what: Stat, amount: number): Effect => ({ op: 'gain', what, amount });
+const pips = (what: Stat, amount: number): Effect => ({ op: 'gainPerPip', what, amount });
+const lose = (what: Stat, fraction: number): Effect => ({ op: 'lose', what, fraction });
+const draw = (deck: DeckId, count: number): Effect => ({ op: 'draw', deck, count });
+const send = (corner: Corner): Effect => ({ op: 'send', corner });
+const again: Effect = { op: 'again' };
+const missTurn: Effect = { op: 'missTurn' };
+const at = (name: string, ...effects: Effect[]): EffectSpace => ({ name, effects });
+const opportunity = at('Opportunity Knocks', draw('invite', 1));
+const entrance = (name: string, path: PathId): RingSpace => ({ name, entrance: path });
+
+const content: Content = {
   name: 'Careers',
   ring: [
     { name: 'Payday', corner: 'payday' },
@@ -173,3 +175,5 @@ export default {
     ],
   },
 };
+
+export default content;

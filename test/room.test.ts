@@ -1,18 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import content from '../src/content/careers.js';
-import { apply, legalActions } from '../src/engine.js';
-import { RoomError, handle, newRoom, roomView } from '../src/server/room.js';
+import content from '../src/content/careers.ts';
+import { apply, legalActions } from '../src/engine.ts';
+import { RoomError, handle, newRoom, roomView } from '../src/server/room.ts';
+import type { OfferAction } from '../src/types.ts';
+import type { RoomState } from '../src/server/room.ts';
 
 const goal = { coin: 10, renown: 20, joy: 30 };
 const all = new Set(['ta', 'tb', 'tc']);
-const refuse = (fn, why) => assert.throws(fn, (e) => e instanceof RoomError && why.test(e.message));
-const join = (r, token, name) => handle(handle(r, token, { type: 'join', name }, all),
+const refuse = (fn: () => unknown, why: RegExp) => assert.throws(fn, (e) => e instanceof RoomError && why.test(e.message));
+const join = (r: RoomState, token: string, name: unknown) => handle(handle(r, token, { type: 'join', name }, all),
   token, { type: 'formula', goal }, all);
 const lobby = () => join(join(newRoom(), 'ta', 'Anne'), 'tb', 'Bob');
 const started = () => handle(lobby(), 'ta', { type: 'start' }, all);
-const tokenOf = (r, i) => r.seats[i].token;
-const act = (r, seat, action, moves = r.moves) => handle(r, tokenOf(r, seat), { type: 'act', action, moves }, all);
+const tokenOf = (r: RoomState, i: number) => r.seats[i].token;
+/** A game in progress. */
+const gameOf = (r: RoomState) => { assert.ok(r.game); return r.game; };
+const viewOf = (r: RoomState, token: string) => { const { game } = roomView(r, token, all); assert.ok(game); return game; };
+const act = (r: RoomState, seat: number, action: unknown, moves = r.moves) => handle(r, tokenOf(r, seat), { type: 'act', action, moves }, all);
 
 test('the shared lobby shows presence before a formula is submitted', () => {
   const r = handle(newRoom(), 'ta', { type: 'join', name: 'Anne' }, all);
@@ -39,9 +44,10 @@ test('any seated player can start once everyone is connected and ready', () => {
 
 test('views never leak tokens, rival goals, dice or deck order', () => {
   const r = started();
-  for (const [token, seat] of [['ta', 0], ['tb', 1], ['nobody', null]]) {
+  for (const [token, seat] of [['ta', 0], ['tb', 1], ['nobody', null]] as const) {
     const v = roomView(r, token, all);
     assert.equal(v.you, seat);
+    assert.ok(v.game);
     v.game.players.forEach((p, i) => assert.deepEqual(p.goal, i === seat ? goal : null));
     assert.ok(!('rng' in v.game) && !('decks' in v.game));
     assert.ok(!/"t[ab]"|token/.test(JSON.stringify(v)));
@@ -51,7 +57,7 @@ test('views never leak tokens, rival goals, dice or deck order', () => {
 
 test('you can only move on your own turn, once per move', () => {
   const r = started();
-  const { active } = r.game;
+  const { active } = gameOf(r);
   refuse(() => act(r, 1 - active, { type: 'roll' }), /turn/);
   refuse(() => handle(r, 'nobody', { type: 'act', action: { type: 'roll' }, moves: r.moves }, all), /seat/);
   refuse(() => act(r, active, { type: 'roll' }, r.moves - 1), /moved on/);
@@ -61,23 +67,23 @@ test('you can only move on your own turn, once per move', () => {
 
 test('nobody can offer, accept or go bankrupt in another seat\'s name', () => {
   const r = started();
-  const { active } = r.game;
+  const { active } = gameOf(r);
   const other = 1 - active;
   const offered = act(r, other, { type: 'offer', from: active, to: active, give: { cash: 100 }, note: 'x'.repeat(500) });
-  assert.equal(offered.game.offers[0].from, other);
-  assert.equal(offered.game.offers[0].note.length, 80);
+  assert.equal(gameOf(offered).offers[0].from, other);
+  assert.equal(gameOf(offered).offers[0].note.length, 80);
   refuse(() => act(offered, other, { type: 'accept', id: 1, player: active }), /possible/);
   refuse(() => act(offered, active, { type: 'accept', id: 9 }), /^No such offer\.$/);
-  assert.equal(act(offered, active, { type: 'accept', id: 1 }).game.players[active].cash, 1100);
+  assert.equal(gameOf(act(offered, active, { type: 'accept', id: 1 })).players[active].cash, 1100);
   const rich = structuredClone(r);
-  rich.game.players.forEach((p) => { p.cash = 9000; });
-  const broke = act(rich, other, { type: 'bankrupt', player: active });
-  assert.deepEqual([broke.game.players[other].cash, broke.game.players[active].cash], [1000, 9000]);
+  gameOf(rich).players.forEach((p) => { p.cash = 9000; });
+  const broke = gameOf(act(rich, other, { type: 'bankrupt', player: active }));
+  assert.deepEqual([broke.players[other].cash, broke.players[active].cash], [1000, 9000]);
 });
 
 test('odd input is refused, not crashed on', () => {
   const r = started();
-  const { active } = r.game;
+  const { active } = gameOf(r);
   for (const action of [undefined, null, 5, 'roll', {}, { type: 'offer' }, { type: 'offer', to: 1 - active, give: null, get: 7 },
     { type: 'offer', to: 1 - active, give: { cash: '5', cards: [{}] } }, { type: 'offer', to: '__proto__' }, { type: 'accept', id: {} }]) {
     try { act(r, active, action); } catch (e) { assert.ok(e instanceof RoomError, `${JSON.stringify(action)}: ${e}`); }
@@ -99,14 +105,14 @@ test('a lost seat can be freed and taken over, but only while offline', () => {
 test('a finished game can be replayed with new goals', () => {
   let r = started();
   refuse(() => handle(r, 'ta', { type: 'again' }, all), /still going/);
-  for (let n = 0, k = 3; r.game.winner === null && n < 5000; n++) {
-    const { active } = r.game;
-    const options = legalActions(content, roomView(r, tokenOf(r, active), all).game); // what a client can work out
+  for (let n = 0, k = 3; gameOf(r).winner === null && n < 5000; n++) {
+    const { active } = gameOf(r);
+    const options = legalActions(content, viewOf(r, tokenOf(r, active))); // what a client can work out
     k = (k * 48271) % 2147483647;
     r = act(r, active, options[k % options.length]);
   }
-  assert.notEqual(r.game.winner, null);
-  assert.ok(roomView(r, 'nobody', all).game.players.every((p) => p.goal));
+  assert.notEqual(gameOf(r).winner, null);
+  assert.ok(viewOf(r, 'nobody').players.every((p) => p.goal));
   r = handle(r, 'tb', { type: 'again' }, all);
   assert.deepEqual([r.phase, r.seats.length], ['lobby', 2]);
   refuse(() => handle(r, 'ta', { type: 'start' }, all), /goal/);
@@ -114,9 +120,9 @@ test('a finished game can be replayed with new goals', () => {
 
 test('a client can check an offer against its own view before sending it', () => {
   const r = started();
-  const { active } = r.game;
-  const view = roomView(r, tokenOf(r, active), all).game;
-  const offer = (cash) => ({ type: 'offer', from: active, to: 1 - active, give: { cash } });
+  const { active } = gameOf(r);
+  const view = viewOf(r, tokenOf(r, active));
+  const offer = (cash: number): OfferAction => ({ type: 'offer', from: active, to: 1 - active, give: { cash } });
   assert.equal(apply(content, view, offer(300)).offers.length, 1);
   assert.throws(() => apply(content, view, offer(5000)), /Not enough cash/);
 });

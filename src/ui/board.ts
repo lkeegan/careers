@@ -1,6 +1,7 @@
-import { drawings } from './illustrations.js';
-import { reducedMotion } from './motion.js';
-import { withSymbols } from './symbols.js';
+import { drawings } from './illustrations.ts';
+import { reducedMotion } from './motion.ts';
+import { withSymbols } from './symbols.ts';
+import type { Content, Effect, EffectSpace, PathId, Player, Position, RingSpace } from '../types.ts';
 
 export const COLOURS = ['#ff8a5c', '#5cc8ff', '#b7e36a', '#e79bff', '#ffd84d', '#6fe0c0'];
 export const ink = '#231f1b';
@@ -8,25 +9,28 @@ const paper = '#fff2da';
 const red = '#c83325';
 const gold = '#e78a15';
 const blue = '#1e5982';
-export const el = (tag, attrs = {}, ...kids) => {
+type Attributes = Record<string, string | number>;
+export const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Attributes = {}, ...kids: (Node | string)[]) => {
   const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
-  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
   n.append(...kids);
   return n;
 };
-export const group = (x, y, angle = 0) => el('g', { transform: `translate(${x} ${y}) rotate(${angle})` });
-const box = (w, h, fill, r = 0) => el('rect', {
+export const group = (x: number, y: number, angle = 0) => el('g', { transform: `translate(${x} ${y}) rotate(${angle})` });
+const box = (w: number, h: number, fill: string, r = 0) => el('rect', {
   x: -w / 2, y: -h / 2, width: w, height: h, fill, rx: r, stroke: ink, 'stroke-width': 2.5,
 });
-let ruler;
-function measure(str, size, weight) {
-  ruler ??= document.createElement('canvas').getContext('2d');
+let ruler: CanvasRenderingContext2D | undefined;
+function measure(str: string, size: number, weight: number) {
+  ruler ??= document.createElement('canvas').getContext('2d')!;
   ruler.font = `${Math.min(900, Math.round(weight / 100) * 100)} ${size}px 'Arial Narrow', 'Liberation Sans', Arial, sans-serif`;
   return ruler.measureText(str).width;
 }
 // Every line shares one size and letter shape, chosen so that the longest fits.
 // Letters are narrowed as far as squeeze allows before the size is reduced.
-function printLines(g, lines, place, size, width, { fill = ink, weight = 600, squeeze = .8 } = {}) {
+interface Style { fill?: string | string[]; weight?: number; squeeze?: number }
+function printLines(g: SVGElement, lines: string[], place: (line: number) => number, size: number, width: number,
+  { fill = ink, weight = 600, squeeze = .8 }: Style = {}) {
   const widths = lines.map((str) => measure(str, size, weight));
   const fit = Math.min(1, width / Math.max(...widths));
   const scale = Math.min(1, fit / squeeze);
@@ -36,15 +40,16 @@ function printLines(g, lines, place, size, width, { fill = ink, weight = 600, sq
     ...(fit < 1 && { textLength: widths[i] * fit, lengthAdjust: 'spacingAndGlyphs' }),
   }, ...withSymbols(str, (symbol, kind) => el('tspan', { fill: kind === 'heart' ? red : gold }, symbol)))));
 }
-const print = (g, str, y, size, width, fill, weight) => printLines(g, [str], () => y, size, width, { fill, weight, squeeze: .6 });
-function picture(g, id, y, scale = 1) {
+const print = (g: SVGElement, str: string, y: number, size: number, width: number, fill?: string, weight?: number) =>
+  printLines(g, [str], () => y, size, width, { fill, weight, squeeze: .6 });
+function picture(g: SVGElement, id: string | number, y: number, scale = 1) {
   g.append(el('path', { d: drawings[id], transform: `translate(0 ${y}) scale(${scale}) translate(-50 -35)`,
     fill: '#fff4dc', stroke: ink, 'stroke-width': 1.9, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
 }
 
 // Career cells are indexed from the lower left of the 20 × 20 printing grid.
 // The outer track starts at the lower right and runs clockwise.
-const routes = {
+const routes: Record<PathId, [x: number, y: number][]> = {
   farming: [[10,3],[10,4],[10,5],[10,6],[9,6],[8,6],[8,5],[8,4],[8,3]],
   university: [[4,3],[4,4],[5,4],[5,5],[5,6],[4,6],[3,6]],
   business: [[3,8],[4,8],[5,8],[6,8],[6,9],[6,10],[6,11],[5,11],[4,11],[4,10],[3,10]],
@@ -54,22 +59,30 @@ const routes = {
   uranium: [[16,11],[15,11],[14,11],[13,11],[13,10],[13,9],[13,8],[14,8],[15,8],[15,9],[16,9]],
   moon: [[16,6],[15,6],[14,6],[13,6],[12,6],[11,6],[11,5],[11,4],[12,4],[13,4],[14,4],[15,4],[15,3]],
 };
-const labels = {
+const labels: Record<PathId, [x: number, y: number, title: string]> = {
   farming: [9.5, 4.95, 'Farming'], university: [3.55, 4.25, 'University'],
   business: [4.6, 9.5, 'Big Business'], sea: [4.6, 14.5, 'Going to Sea'],
   politics: [9.65, 14.85, 'Politics'], hollywood: [14.5, 15.5, 'Hollywood'],
   uranium: [15.35, 10.5, 'Uranium'], moon: [14.4, 5.5, 'Moon Expedition'],
 };
-const point = (x, y) => ({ x: x * 100, y: 2000 - y * 100 });
-export function layout(c) {
+interface Point { x: number; y: number }
+interface Lane { steps: Point[]; start: number; exit: number }
+export interface Layout { ring: Point[]; lanes: Record<PathId, Lane> }
+/** Where a square is, and which way up it is printed. */
+export interface Place { pos: Position; spot: Point; angle: number }
+export interface Board { svg: SVGSVGElement; tokens: SVGGElement; lay: Layout }
+
+const entries = <T>(byPath: Record<PathId, T>) => Object.entries(byPath) as [PathId, T][];
+const point = (x: number, y: number): Point => ({ x: x * 100, y: 2000 - y * 100 });
+export function layout(c: Content): Layout {
   const ring = c.ring.map((_, i) => {
     const j = i % 8;
     let x = j ? 2 + 2 * j : 1.5, y = 1.5;
     for (let k = 0; k < Math.floor(i / 8); k++) [x, y] = [20 - y, x];
     return point(20 - x, y);
   });
-  const lanes = {};
-  for (const [id, path] of Object.entries(c.paths)) {
+  const lanes = {} as Layout['lanes'];
+  for (const [id, path] of entries(c.paths)) {
     const start = c.ring.findIndex((s) => s.entrance === id);
     const steps = routes[id].map(([x, y]) => point(x + .5, y + .5));
     lanes[id] = { steps, start, exit: path.exit };
@@ -77,7 +90,7 @@ export function layout(c) {
   return { ring, lanes };
 }
 
-const captions = {
+const captions: Record<number, string[]> = {
   0: ['Collect salary as you pass', 'DOUBLE if you land here', '←  START HERE  ←'],
   2: ['Pay tax on salary', 'Up to £3,000 · 10%', '£3,001–9,999 · 50%', '£10,000 or over · 90%', 'Pay in CASH'],
   6: ['Spend up to one', 'year’s salary.', '1 ♥ per £1,000', 'Lose 1 ♥ for', 'just looking.'],
@@ -92,7 +105,7 @@ const captions = {
   29: ['Buy a yacht', '£2,000 · 4 ♥', '£8,000 · 8 ♥', '£16,000 · 12 ♥'],
   31: ['Buy a statue', '£4,000 · 4 ★', '£8,000 · 10 ★', '£12,000 · 16 ★'],
 };
-function outside(g, c, s, i, preview = false) {
+function outside(g: SVGElement, c: Content, s: RingSpace, i: number, preview = false) {
   const opportunity = !s.corner && !s.entrance && !captions[i];
   g.append(box(s.corner ? 300 : 200, 300, s.corner ? '#b4c6d0' : opportunity ? '#f6c77c' : s.entrance ? paper : '#efa48c'));
   if (opportunity) {
@@ -102,7 +115,7 @@ function outside(g, c, s, i, preview = false) {
     print(g, 'MAY ' + s.name.toUpperCase(), -86, 26, 180, ink, 900);
     const degree = path.degrees === 'any' ? 'Any degree' : path.degrees && path.degrees[0] + ' degree';
     // Longer degrees take two lines, so they do not shrink the rest.
-    const requirement = !degree ? [] : degree.length > 12 ? [path.degrees[0].toUpperCase(), 'DEGREE or'] : [degree.toUpperCase() + ' or'];
+    const requirement = !degree ? [] : degree.length > 12 ? [path.degrees![0].toUpperCase(), 'DEGREE or'] : [degree.toUpperCase() + ' or'];
     const lines = s.entrance === 'university'
       ? ['Pay £500 tuition.', 'Earn a degree', 'and £2,000 raise.', 'Graduates must', 'throw again.']
       : ['Must have', ...requirement, 'prior experience', 'or pay', '£' + path.fee.toLocaleString('en-GB')];
@@ -122,41 +135,45 @@ function outside(g, c, s, i, preview = false) {
   }
 }
 
-function reward(e) {
-  const n = e.amount;
-  const symbols = { joy: ['♥', red], renown: ['★', gold], cash: ['£', blue], salary: ['Salary', blue] };
-  const [unit, colour] = symbols[e.what] ?? [];
+type Label = [text: string, colour: string];
+const units: Record<string, Label> = { joy: ['♥', red], renown: ['★', gold], cash: ['£', blue], salary: ['Salary', blue] };
+function reward(e: Effect): Label {
   switch (e.op) {
-    case 'gain': return [n >= 1000 ? (e.what === 'salary' ? '↑ ' : '') + '£' + n.toLocaleString('en-GB') : n + ' ' + unit, colour];
+    case 'gain': {
+      const n = e.amount;
+      const [unit, colour] = units[e.what];
+      return [n >= 1000 ? (e.what === 'salary' ? '↑ ' : '') + '£' + n.toLocaleString('en-GB') : n + ' ' + unit, colour];
+    }
     case 'gainPerPip': return [e.what === 'salary' ? '↑ £1k × die' : '£1k × die', blue];
-    case 'lose': return ['−' + (e.fraction === 1 ? 'all ' : '½ ') + unit, ink];
+    case 'lose': return ['−' + (e.fraction === 1 ? 'all ' : '½ ') + units[e.what][0], ink];
     case 'draw': return [e.count + (e.deck === 'invite' ? ' Opp.' : ' Exp.'), ink];
     case 'again': return ['Roll again', ink];
     case 'missTurn': return ['Miss turn', ink];
     case 'send': return [e.corner === 'lost' ? 'Park Bench' : 'Hospital', ink];
     case 'payOr': return ['£2k / Bench', ink];
+    default: throw new Error(`No label for ${e.op}`);
   }
 }
 
 // Round just the outside corner of each bend, leaving adjoining edges flush.
-function tile(steps, i) {
+function tile(steps: Point[], i: number) {
   const p = steps[i], a = steps[i - 1], b = steps[i + 1];
   if (!a || !b || a.x === b.x || a.y === b.y) return box(100, 100, paper);
   const x = Math.sign(2 * p.x - a.x - b.x), y = Math.sign(2 * p.y - a.y - b.y);
   return el('path', { d: 'M-50 -50H50V6Q50 50 6 50H-50Z', transform: `scale(${x} ${y})`,
     fill: paper, stroke: ink, 'stroke-width': 2.5 });
 }
-function inside(g, space, steps, i, angle) {
+function inside(g: SVGElement, space: EffectSpace, steps: Point[], i: number, angle: number) {
   const face = group(0, 0, angle);
   g.append(tile(steps, i), face);
   const height = 86 - space.effects.length * 23;
   // Use longer lines only where they allow much larger text. Keep those clear of
   // rounded corners and arrows.
-  let lines, size, width, best = 0;
+  let lines: string[] = [], size = 0, width = 0, best = 0;
   for (let limit = 10; limit <= 18; limit++) {
-    const wrapped = [];
+    const wrapped: string[] = [];
     for (const word of space.name.split(' ')) {
-      if (wrapped.length && wrapped.at(-1).length + word.length < limit) wrapped[wrapped.length - 1] += ' ' + word;
+      if (wrapped.length && wrapped.at(-1)!.length + word.length < limit) wrapped[wrapped.length - 1] += ' ' + word;
       else wrapped.push(word);
     }
     const line = Math.min(18, height / wrapped.length);
@@ -171,10 +188,10 @@ function inside(g, space, steps, i, angle) {
     { fill: rewards.map(([, colour]) => colour), weight: 850 });
 }
 
-function centre(svg) {
+function centre(svg: SVGElement) {
   const g = group(1000, 1000);
   svg.append(g);
-  for (const [offset, fill] of [[-90, '#f5c66d'], [90, '#ed9b83']]) {
+  for (const [offset, fill] of [[-90, '#f5c66d'], [90, '#ed9b83']] as const) {
     const deck = group(0, offset);
     deck.append(box(280, 180, fill));
     g.append(deck);
@@ -184,14 +201,14 @@ function centre(svg) {
   print(g, 'CAREERS', 0, 94, 352, ink, 1000);
   const pound = group(-118, 127, 27);
   print(pound, '£', 0, 166, 115, '#efce81', 900);
-  pound.lastChild.setAttribute('stroke', ink);
-  pound.lastChild.setAttribute('stroke-width', 3);
+  pound.lastElementChild!.setAttribute('stroke', ink);
+  pound.lastElementChild!.setAttribute('stroke-width', '3');
   g.append(pound);
   printLines(g, ['MONEY', 'FAME', 'HAPPINESS'], (j) => 75 + 28 * j, 19, 140);
 }
 
-function arrows(svg, ring, lane, id) {
-  const first = lane.steps[0], last = lane.steps.at(-1);
+function arrows(svg: SVGElement, ring: Point[], lane: Lane, id: PathId) {
+  const first = lane.steps[0], last = lane.steps.at(-1)!;
   const entry = group(first.x, first.y, 90 * Math.floor(lane.start / 8));
   entry.append(el('path', { d: 'M0 42L-16 63H-7V76H7V63H16Z', fill: ink, stroke: paper, 'stroke-width': 3 }));
   const target = ring[lane.exit];
@@ -208,7 +225,7 @@ function arrows(svg, ring, lane, id) {
 }
 
 // Redraw the printed face upright, without the pawn, route arrows or board rotation.
-export function squarePreview(c, pos) {
+export function squarePreview(c: Content, pos: Position) {
   const svg = el('svg', { 'aria-hidden': 'true' });
   if (pos.path) {
     svg.setAttribute('viewBox', '-52 -52 104 104');
@@ -225,16 +242,16 @@ export function squarePreview(c, pos) {
 export let turn = 0;
 
 /** Where a spot on the board appears once turned. */
-export function turned({ x, y }) {
+export function turned({ x, y }: Point): Point {
   for (let i = turn / 90 % 4; i > 0; i--) [x, y] = [2000 - y, x];
   return { x, y };
 }
 
 let shown = 0; // the angle on screen, which lags behind turn while the board moves
-let frame;
+let frame = 0;
 
 // Set the board and its pawns together. Separate CSS animations drift apart in Safari.
-function showTurn({ svg, tokens }, angle) {
+function showTurn({ svg, tokens }: Omit<Board, 'lay'>, angle: number) {
   shown = angle;
   const radians = angle * Math.PI / 180;
   tokens.style.setProperty('--turn', `${angle}deg`);
@@ -242,16 +259,16 @@ function showTurn({ svg, tokens }, angle) {
   svg.style.transform = `rotate(${angle}deg) scale(${1 / (Math.abs(Math.cos(radians)) + Math.abs(Math.sin(radians)))})`;
 }
 
-export function turnBoard(board) {
+export function turnBoard(board: Board) {
   cancelAnimationFrame(frame);
   turn += 90;
-  if (reducedMotion()) return showTurn(board, turn);
+  if (reducedMotion()) { showTurn(board, turn); return; }
   // Give the board its own layer while it turns, so that it is not redrawn each time.
   const { style } = board.svg;
   style.willChange = 'transform';
   const from = shown;
-  let start;
-  const step = (now) => {
+  let start: number | undefined;
+  const step = (now: number) => {
     start ??= now;
     const t = Math.min(1, (now - start) / 700);
     showTurn(board, from + (turn - from) * (1 - Math.cos(t * Math.PI)) / 2);
@@ -262,13 +279,13 @@ export function turnBoard(board) {
 }
 
 /** Pointing at a square calls onPick. Clicking it also calls onOpen with its place on the board. */
-export function drawBoard(c, onPick, onOpen) {
+export function drawBoard(c: Content, onPick: (space: RingSpace) => void, onOpen: (space: RingSpace, place: Place) => void): Board {
   const lay = layout(c);
   const svg = el('svg', { viewBox: '-4 -4 2008 2008', 'aria-label': 'Careers board' });
   svg.append(el('rect', { x: -4, y: -4, width: 2008, height: 2008, fill: '#35261c' }),
     el('rect', { width: 2000, height: 2000, fill: '#6995a1' }));
   centre(svg);
-  function spaceGroup(space, pos, spot, angle) {
+  function spaceGroup(space: RingSpace, pos: Position, spot: Point, angle: number) {
     // Career tiles stay square to the board and only turn their printing.
     const g = group(spot.x, spot.y, pos.path ? 0 : angle);
     g.setAttribute('class', 'space');
@@ -284,7 +301,7 @@ export function drawBoard(c, onPick, onOpen) {
     return g;
   }
   c.ring.forEach((space, i) => outside(spaceGroup(space, { ring: i }, lay.ring[i], 90 * Math.floor(i / 8)), c, space, i));
-  for (const [id, lane] of Object.entries(lay.lanes)) {
+  for (const [id, lane] of entries(lay.lanes)) {
     const angle = 90 * Math.floor(lane.start / 8);
     const [x, y, title] = labels[id];
     const spot = point(x, y);
@@ -301,7 +318,7 @@ export function drawBoard(c, onPick, onOpen) {
     c.paths[id].spaces.forEach((space, i) => inside(spaceGroup(space, { path: id, step: i }, lane.steps[i], angle), space, lane.steps, i, angle));
   }
   const details = el('g', { 'pointer-events': 'none' });
-  for (const [id, lane] of Object.entries(lay.lanes)) arrows(details, lay.ring, lane, id);
+  for (const [id, lane] of entries(lay.lanes)) arrows(details, lay.ring, lane, id);
   svg.append(details);
   const tokens = el('g', { 'pointer-events': 'none' });
   svg.append(tokens);
@@ -310,10 +327,10 @@ export function drawBoard(c, onPick, onOpen) {
   return { svg, tokens, lay };
 }
 
-export const limb = (length, width) => el('path', { d: `M0 0V${length}`, stroke: ink, 'stroke-width': width, 'stroke-linecap': 'round' });
+export const limb = (length: number, width: number) => el('path', { d: `M0 0V${length}`, stroke: ink, 'stroke-width': width, 'stroke-linecap': 'round' });
 
 // Joint origins are at the hip and knee. The shoe sits 44 units below the hip.
-function leg(colour) {
+function leg(colour: string) {
   const thigh = el('g', { class: 'thigh' });
   const shin = el('g', { class: 'shin' });
   const knee = group(0, 21);
@@ -325,10 +342,10 @@ function leg(colour) {
   return thigh;
 }
 
-export function pawn(player, i, id = 'pawn') {
+export function pawn(player: Player, i: number, id = 'pawn') {
   const token = el('g', { class: 'token', 'aria-label': player.name });
   const gradient = el('linearGradient', { id: `${id}-${i}` });
-  for (const [offset, shade, mix = 'black'] of [[0, '55%'], [.27, '79%', 'white'], [.55, '95%'], [1, '42%']]) {
+  for (const [offset, shade, mix = 'black'] of [[0, '55%'], [.27, '79%', 'white'], [.55, '95%'], [1, '42%']] as const) {
     gradient.append(el('stop', { offset, 'stop-color': `color-mix(in srgb, ${COLOURS[i]} ${shade}, ${mix})` }));
   }
   const paint = `url(#${id}-${i})`;
@@ -351,11 +368,11 @@ export function pawn(player, i, id = 'pawn') {
   return token;
 }
 
-export function boardSpot(lay, pos) {
+export function boardSpot(lay: Layout, pos: Position) {
   return pos.path ? lay.lanes[pos.path].steps[pos.step] : lay.ring[pos.ring];
 }
 
-export function placeTokens({ tokens, lay }, players, active) {
+export function placeTokens({ tokens, lay }: Board, players: Player[], active: number) {
   const spots = players.map(({ pos }) => boardSpot(lay, pos));
   spots.forEach((spot, i) => {
     if (!tokens.children[i]) tokens.append(pawn(players[i], i));
@@ -364,7 +381,7 @@ export function placeTokens({ tokens, lay }, players, active) {
     const scale = here.length === 1 ? 1 : players[i].pos.path ? .41 : .8;
     const dx = (k % 3 - (Math.min(here.length, 3) - 1) / 2) * 78 * scale;
     const dy = (here.length > 3 ? (k < 3 ? -50 : 50) * scale : 0);
-    const token = tokens.children[i];
+    const token = tokens.children[i] as SVGGElement;
     // Pawns stay upright and side by side however the board is turned.
     token.style.transform = `translate(${spot.x}px, ${spot.y}px) rotate(calc(-1 * var(--turn))) translate(${dx}px, ${dy}px) scale(${scale})`;
     token.classList.toggle('active', i === active);

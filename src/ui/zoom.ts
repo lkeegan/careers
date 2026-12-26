@@ -1,20 +1,23 @@
-import { squarePreview, turn, turned } from './board.js';
-import { reducedMotion } from './motion.js';
+import { squarePreview, turn, turned } from './board.ts';
+import { reducedMotion } from './motion.ts';
+import type { Board, Place } from './board.ts';
+import type { Timing } from './motion.ts';
+import type { Content } from '../types.ts';
 
 /** Take the shorter way round. */
-const shortest = (angle) => ((angle + 180) % 360 + 360) % 360 - 180;
+const shortest = (angle: number) => ((angle + 180) % 360 + 360) % 360 - 180;
 
 /** Lift a square off the board, turning it upright. Any click or key puts it back. */
-export function zoomSquare(dialog, content, board, { pos, spot, angle }, label) {
+export function zoomSquare(dialog: HTMLDialogElement, content: Content, board: Board, { pos, spot, angle }: Place, label: string) {
   if (dialog.open) return;
-  const from = board.svg.parentNode.getBoundingClientRect();
+  const from = board.svg.parentElement!.getBoundingClientRect();
   const { x, y, width } = board.svg.viewBox.baseVal;
   const scale = from.width / width;
   const start = turned(spot);
 
   const square = squarePreview(content, pos);
   const face = square.viewBox.baseVal;
-  square.style.setProperty('--ratio', face.width / face.height);
+  square.style.setProperty('--ratio', String(face.width / face.height));
   // Small career squares would look clumsy filling the screen.
   square.style.setProperty('--limit', `${Math.min(820, face.height * 5)}px`);
   dialog.setAttribute('aria-label', label);
@@ -24,7 +27,7 @@ export function zoomSquare(dialog, content, board, { pos, spot, angle }, label) 
   const to = square.getBoundingClientRect();
   const dx = from.left + (start.x - x) * scale - (to.left + to.width / 2);
   const dy = from.top + (start.y - y) * scale - (to.top + to.height / 2);
-  const options = { duration: reducedMotion() ? 0 : 420, easing: 'cubic-bezier(.3, 0, .2, 1)', fill: 'both' };
+  const options: Timing = { duration: reducedMotion() ? 0 : 420, easing: 'cubic-bezier(.3, 0, .2, 1)', fill: 'both' };
   const animations = [
     square.animate({ transform: [
       `translate(${dx}px, ${dy}px) rotate(${shortest(angle + turn)}deg) scale(${face.width * scale / to.width})`,

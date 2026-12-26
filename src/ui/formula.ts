@@ -1,8 +1,8 @@
-import { GOAL_POINTS } from '../engine.js';
+import { GOAL_POINTS } from '../engine.ts';
 
 // The control being dragged always wins. Happiness absorbs the difference
 // unless it is being dragged, in which case Fame takes the balance.
-export function balanceFormula(values, changed) {
+export function balanceFormula(values: number[], changed: number) {
   const balance = changed === 2 ? 1 : 2;
   const other = 3 - changed - balance;
   const remaining = GOAL_POINTS - values[changed];

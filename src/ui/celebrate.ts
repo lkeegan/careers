@@ -1,5 +1,7 @@
-import { COLOURS, el, group, ink, limb, pawn } from './board.js';
-import { reducedMotion, rotations, standUp } from './motion.js';
+import { COLOURS, el, group, ink, limb, pawn } from './board.ts';
+import { reducedMotion, rotations, standUp } from './motion.ts';
+import type { Animate, Timing } from './motion.ts';
+import type { Player } from '../types.ts';
 
 const WIDTH = 640, HEIGHT = 380, FLOOR = 350, FEET = 41;
 const PODIUM = 48;
@@ -7,7 +9,7 @@ const GROW = 700; // legs first, then arms
 const PARTY = 500 + 2 * GROW; // when the celebration starts
 
 /** An arm hanging from the shoulder. Turning either part by a positive angle lifts it away from the body. */
-function arm(side, colour) {
+function arm(side: number, colour: string) {
   const shoulder = el('g', { transform: `translate(${side * 14} -3) scale(${-side} 1)` });
   const grow = el('g', { class: 'arm' });
   const upper = el('g', { class: 'upper' });
@@ -21,26 +23,28 @@ function arm(side, colour) {
   return shoulder;
 }
 
-function figure(player, i, x, y, scale) {
+type Figure = ReturnType<typeof figure>;
+function figure(player: Player, i: number, x: number, y: number, scale: number) {
   const token = pawn(player, i, 'party');
-  const body = token.querySelector('.body');
-  const base = body.previousSibling;
+  const body = token.querySelector('.body')!;
+  const base = body.previousSibling!;
   body.append(arm(-1, COLOURS[i]), arm(1, COLOURS[i]));
   // The shadow stays on the ground while everything else jumps.
   const flip = el('g', {}, base, body);
   const hop = el('g', {}, flip);
   token.append(hop);
   const place = el('g', { transform: `translate(${x} ${y - FEET * scale}) scale(${scale})` }, token);
-  return { place, body, hop, flip, shadow: token.querySelector('ellipse'), legs: token.querySelector('.legs'),
-    all: (part) => [...token.querySelectorAll('.' + part)] };
+  return { place, body, hop, flip, shadow: token.querySelector('ellipse')!, legs: token.querySelector('.legs')!,
+    all: (part: string) => [...token.querySelectorAll('.' + part)] };
 }
 
 /** Jump, lean and squash, pivoting on the feet. */
-const pose = ([y, lean, wide, tall]) =>
+type Pose = [y: number, lean: number, wide: number, tall: number];
+const pose = ([y, lean, wide, tall]: Pose) =>
   `translate(0px, ${y + FEET}px) rotate(${lean}deg) scale(${wide}, ${tall}) translate(0px, ${-FEET}px)`;
 
-function dance(f, animate) {
-  const grow = { duration: GROW, delay: 500, easing: 'cubic-bezier(.3, 1.5, .6, 1)', fill: 'both' };
+function dance(f: Figure, animate: Animate<void>) {
+  const grow: Timing = { duration: GROW, delay: 500, easing: 'cubic-bezier(.3, 1.5, .6, 1)', fill: 'both' };
   f.legs.removeAttribute('visibility');
   standUp(animate, f.body, f.legs, grow);
   for (const node of f.all('arm')) animate(node, { transform: ['scale(0)', 'scale(1)'] }, { ...grow, delay: 500 + GROW });
@@ -55,13 +59,14 @@ function dance(f, animate) {
 
   // Two star jumps, a backflip, then four kicks.
   const offset = [0, .08, .16, .24, .32, .37, .5, .63, .68, .72, .79, .86, .93, 1];
-  const party = { duration: 3400, delay: PARTY, iterations: Infinity, easing: 'linear' };
-  const still = [0, 0, 1, 1], squash = [0, 0, 1.08, .88];
-  animate(f.hop, { offset, easing: 'ease-in-out', transform: [
+  const party: Timing = { duration: 3400, delay: PARTY, iterations: Infinity, easing: 'linear' };
+  const still: Pose = [0, 0, 1, 1], squash: Pose = [0, 0, 1.08, .88];
+  const moves: Pose[] = [
     squash, [-36, 0, .97, 1.05], squash, [-36, 0, .97, 1.05], squash, [0, 0, 1.12, .8],
     [-62, 0, 1, 1], [0, 0, 1.12, .82], still,
-    [-6, -9, 1, 1], [-6, 9, 1, 1], [-6, -9, 1, 1], [-6, 9, 1, 1], squash].map(pose) }, party);
-  const spin = (angle) => `translate(0px, -20px) rotate(${angle}deg) translate(0px, 20px)`;
+    [-6, -9, 1, 1], [-6, 9, 1, 1], [-6, -9, 1, 1], [-6, 9, 1, 1], squash];
+  animate(f.hop, { offset, easing: 'ease-in-out', transform: moves.map(pose) }, party);
+  const spin = (angle: number) => `translate(0px, -20px) rotate(${angle}deg) translate(0px, 20px)`;
   animate(f.flip, { offset: [0, .39, .61, 1], transform: [0, 0, -360, -360].map(spin) }, party);
   animate(f.shadow, { offset: [0, .08, .16, .24, .32, .37, .5, .63, 1],
     transform: [1, .7, 1, .7, 1, 1, .5, 1, 1].map((s) => `scale(${s})`) }, party);
@@ -69,38 +74,40 @@ function dance(f, animate) {
     const out = i ? -1 : 1;
     const kicks = i ? [0, 58, 0, 58] : [58, 0, 58, 0];
     animate(thigh, { offset, transform: rotations([0, 38, 0, 38, 0, 0, 62, 0, 0, ...kicks, 0].map((a) => a * out)) }, party);
-    animate(thigh.querySelector('.shin'), { offset, transform:
+    animate(thigh.querySelector('.shin')!, { offset, transform:
       rotations([0, -8, 0, -8, 0, 0, -95, 0, 0, ...kicks.map((a) => -a / 3), 0].map((a) => a * out)) }, party);
   });
 }
 
-function applaud(f, i, facing, animate) {
-  const grow = { duration: GROW, delay: PARTY - 300 + i * 90, easing: 'cubic-bezier(.3, 1.5, .6, 1)', fill: 'both' };
+function applaud(f: Figure, i: number, facing: number, animate: Animate<void>) {
+  const grow: Timing = { duration: GROW, delay: PARTY - 300 + i * 90, easing: 'cubic-bezier(.3, 1.5, .6, 1)', fill: 'both' };
   for (const node of f.all('arm')) animate(node, { transform: ['scale(0)', 'scale(1)'] }, grow);
   // Slightly different speeds, like a real crowd.
-  const clap = { duration: 290 + i * 23, iterations: Infinity, easing: 'ease-in-out' };
+  const clap: Timing = { duration: 290 + i * 23, iterations: Infinity, easing: 'ease-in-out' };
   for (const node of f.all('upper')) animate(node, { transform: rotations([42, 25, 42]) }, clap);
   for (const node of f.all('fore')) animate(node, { transform: rotations([-178, -137, -178]) }, clap);
-  animate(f.hop, { offset: [0, .2, .4, .6, .7, .8, 1], transform: [
+  const moves: Pose[] = [
     [0, 0, 1, 1], [0, facing * 5, 1, 1], [0, facing * 1, 1, 1], [0, facing * 5, 1.05, .93],
-    [-14, facing * 4, .98, 1.04], [0, facing * 3, 1.05, .93], [0, 0, 1, 1]].map(pose) },
-  { duration: 2100 + i * 170, delay: PARTY + i * 210, iterations: Infinity, easing: 'ease-in-out' });
+    [-14, facing * 4, .98, 1.04], [0, facing * 3, 1.05, .93], [0, 0, 1, 1]];
+  animate(f.hop, { offset: [0, .2, .4, .6, .7, .8, 1], transform: moves.map(pose) },
+    { duration: 2100 + i * 170, delay: PARTY + i * 210, iterations: Infinity, easing: 'ease-in-out' });
 }
 
 /** Let paper fall over the canvas until the returned function is called. */
-function rain(canvas) {
+function rain(canvas: HTMLCanvasElement) {
   const scale = Math.min(2, devicePixelRatio || 1);
   canvas.width = WIDTH * scale;
   canvas.height = HEIGHT * scale;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d')!;
   const colours = [...COLOURS, '#c83325', '#fff2da'];
-  const between = (a, b) => a + Math.random() * (b - a);
+  const between = (a: number, b: number) => a + Math.random() * (b - a);
   // Starting well above the top spreads out the arrivals.
   const pieces = Array.from({ length: 130 }, (_, i) => ({ x: between(0, WIDTH), y: between(-HEIGHT * 1.2, -10),
     fall: between(95, 190), sway: between(8, 26), phase: between(0, 7), spin: between(2, 7),
     w: between(6, 11), h: between(9, 15), colour: colours[i % colours.length] }));
-  let frame, last;
-  const draw = (now) => {
+  let frame = 0;
+  let last: number | undefined;
+  const draw = (now: number) => {
     const dt = Math.min(.05, (now - (last ?? now)) / 1000);
     last = now;
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
@@ -124,10 +131,10 @@ function rain(canvas) {
 }
 
 /** Fill a container with the winner's party. Returns a function that ends it. */
-export function celebrate(container, players, winner) {
+export function celebrate(container: HTMLElement, players: Player[], winner: number) {
   const calm = reducedMotion();
-  const animations = [];
-  const animate = (node, frames, options) => {
+  const animations: Animation[] = [];
+  const animate: Animate<void> = (node, frames, options) => {
     const animation = node.animate(frames, options);
     // Without motion, show the moment when the arms are up and the hands are together.
     if (calm) { animation.pause(); animation.currentTime = options.delay ? options.delay + (options.iterations ? 0 : options.duration) : options.duration / 2; }
