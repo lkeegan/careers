@@ -149,6 +149,7 @@ test('a square opens in the middle of the screen and closes again', async ({ tab
   await page.getByRole('button', { name: 'Park Bench' }).click();
   await expect(zoom).toBeVisible();
   await expect(zoom.getByText('Unemployed')).toBeVisible();
+  await expect(page.locator('#space-name')).not.toHaveText('Park Bench');
   await expect.poll(async () => {
     const box = await zoom.locator('svg').boundingBox();
     const { width, height } = page.viewportSize()!;
@@ -158,16 +159,21 @@ test('a square opens in the middle of the screen and closes again', async ({ tab
   await expect(zoom).toBeHidden();
 });
 
-test('an Opportunity card opens to show its full wording', async ({ table }) => {
+test('cards open to show their full wording', async ({ table }) => {
   table.deal(['Ann', 'Bob'], ([ann], game) => {
     const deck = game.decks.invite;
     ann.cards.push(...deck.splice(deck.findIndex((k) => k.doubleJoy), 1));
+    giveMove(game, ann, 3);
   });
   const page = await table.open('Ann');
   const zoom = page.locator('#zoom');
   await page.locator('#me').getByRole('button', { name: 'Portsmouth Pride' }).click();
   await expect(page.getByRole('dialog', { name: 'SPECIAL OPPORTUNITY to go to Sea on the 4-masted schooner' })).toBeVisible();
   await expect(zoom.getByText('May save or sell.')).toBeVisible();
+  await page.mouse.click(5, 5);
+  await expect(zoom).toBeHidden();
+  await page.locator('#me').getByRole('button', { name: 'Experience · Move 3' }).click();
+  await expect(page.getByRole('dialog', { name: 'EXPERIENCE CARD May move… 3 squares in place of throwing the dice' })).toBeVisible();
   await page.mouse.click(5, 5);
   await expect(zoom).toBeHidden();
 });

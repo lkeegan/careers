@@ -5,7 +5,7 @@ import { cardFace, el, squarePreview, turn, turned } from './board.ts';
 import { reducedMotion } from './motion.ts';
 import type { Board, Place } from './board.ts';
 import type { Timing } from './motion.ts';
-import type { Content, InviteCard } from '../types.ts';
+import type { CardFace, Content } from '../types.ts';
 
 /** Take the shorter way round. */
 const shortest = (angle: number) => ((angle + 180) % 360 + 360) % 360 - 180;
@@ -79,8 +79,8 @@ export function zoomSquare(dialog: HTMLDialogElement, content: Content, board: B
   ]);
 }
 
-/** Lift an Opportunity card out of a player's hand. */
-export function zoomCard(dialog: HTMLDialogElement, card: InviteCard, from: HTMLElement) {
+/** Lift a card out of a player's hand. */
+export function zoomCard(dialog: HTMLDialogElement, card: CardFace, from: HTMLElement) {
   if (dialog.open) return;
   const { left, top, width, height } = from.getBoundingClientRect();
   const { face, label } = cardFace(card);

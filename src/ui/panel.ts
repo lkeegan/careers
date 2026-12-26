@@ -13,7 +13,7 @@ import { game, room } from './session.ts';
 import { zoomCard } from './zoom.ts';
 import type { Card, PathId, Pending, Player, RingSpace } from '../types.ts';
 
-export function showSpace(space: RingSpace) {
+function showSpace(space: RingSpace) {
   const career = Object.values(content.paths).find((path) => path.spaces.some((x) => x === space));
   $('space-name').textContent = (career ? `${career.name} · ` : '') + space.name;
   write($('space-text'), describeSpace(content, space) + (career ? ` Exit onto ${content.ring[career.exit].name}.` : ''));
@@ -93,11 +93,9 @@ function playerCard(p: Player, i: number) {
   return card;
 }
 
-/** Opportunity cards can be opened to read everything printed on them. */
+/** Cards can be opened to read everything printed on them. */
 function cardItem(card: Card) {
-  const text = describeCard(content, card);
-  if (card.deck !== 'invite') return h('li', { className: card.deck, textContent: text });
-  const open = button(text, () => zoomCard($('zoom'), card, open), 'invite');
+  const open = button(describeCard(content, card), () => zoomCard($('zoom'), card, open), card.deck);
   return h('li', {}, open);
 }
 

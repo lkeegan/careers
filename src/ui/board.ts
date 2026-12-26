@@ -2,7 +2,7 @@ import * as printed from '../content/printed.ts';
 import { drawings } from './illustrations.ts';
 import { reducedMotion } from './motion.ts';
 import { withSymbols } from './symbols.ts';
-import type { Content, Effect, EffectSpace, InviteCard, PathId, Player, Position, RingSpace } from '../types.ts';
+import type { CardFace, Content, Effect, EffectSpace, PathId, Player, Position, RingSpace } from '../types.ts';
 
 export const COLOURS = ['#ff8a5c', '#5cc8ff', '#b7e36a', '#e79bff', '#ffd84d', '#6fe0c0'];
 export const ink = '#231f1b';
@@ -304,14 +304,21 @@ export function squarePreview(c: Content, pos: Position, full = false) {
   return svg;
 }
 
-/** An Opportunity card with everything the original says. */
-export function cardFace(card: InviteCard) {
-  const [heading, ...text] = printed.opportunity(card);
+/** A card with everything the original says. */
+export function cardFace(card: CardFace) {
+  const [heading, ...text] = printed.card(card);
+  const label = `${heading} ${text.join(' ')}`;
   const face = el('svg', { 'aria-hidden': 'true', viewBox: '-132 -82 264 164' });
-  face.append(box(260, 160, '#f6c77c', 10));
+  face.append(box(260, 160, card.deck === 'invite' ? '#f6c77c' : '#efa48c'));
   print(face, heading, -54, 25, 236, ink, 900);
-  printText(face, text.map((text) => ({ text })), [-36, 72], 236, 19);
-  return { face, label: `${heading} ${text.join(' ')}` };
+  if (card.deck === 'knowhow') {
+    // The number is printed much larger than the words around it.
+    const [before, after] = text.shift()!.split(String(card.steps));
+    face.append(el('text', { y: 8, 'font-size': 19, 'font-weight': 600, fill: ink },
+      before, el('tspan', { 'font-size': 50, 'font-weight': 900 }, String(card.steps)), after));
+  }
+  printText(face, text.map((text) => ({ text })), [card.deck === 'knowhow' ? 20 : -36, 72], 236, 19);
+  return { face, label };
 }
 
 /** How far this screen has turned the board, in degrees clockwise. Kept between games. */
@@ -354,8 +361,8 @@ export function turnBoard(board: Board) {
   frame = requestAnimationFrame(step);
 }
 
-/** Pointing at a square calls onPick. Clicking it also calls onOpen with its place on the board. */
-export function drawBoard(c: Content, onPick: (space: RingSpace) => void, onOpen: (space: RingSpace, place: Place) => void): Board {
+/** Clicking a square calls onOpen with its place on the board. */
+export function drawBoard(c: Content, onOpen: (space: RingSpace, place: Place) => void): Board {
   const lay = layout(c);
   const svg = el('svg', { viewBox: '-4 -4 2008 2008', 'aria-label': 'Careers board' });
   svg.append(el('rect', { x: -4, y: -4, width: 2008, height: 2008, fill: '#35261c' }),
@@ -368,9 +375,7 @@ export function drawBoard(c: Content, onPick: (space: RingSpace) => void, onOpen
     g.setAttribute('tabindex', '0');
     g.setAttribute('role', 'button');
     g.setAttribute('aria-label', space.name);
-    const pick = () => onPick(space);
-    const open = () => { pick(); onOpen(space, { pos, spot, angle }); };
-    for (const event of ['mouseenter', 'focus']) g.addEventListener(event, pick);
+    const open = () => onOpen(space, { pos, spot, angle });
     g.onclick = open;
     g.onkeydown = (e) => { if (!e.repeat && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(); } };
     svg.append(g);

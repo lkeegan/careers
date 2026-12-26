@@ -1,8 +1,8 @@
-// The full wording printed on the original board and Opportunity cards, shown when
-// a square or card is enlarged.
+// The full wording printed on the original board and cards, shown when a square or
+// card is enlarged.
 // The board itself uses shorter versions, to stay readable at a small size.
 
-import type { InviteCard, PathId } from '../types.ts';
+import type { CardFace, PathId } from '../types.ts';
 
 /** Outside squares that say more than the board has room for: a heading, then paragraphs. */
 export const ring: Record<number, [heading: string, ...text: string[]]> = {
@@ -77,8 +77,11 @@ const specials: Partial<Record<PathId, string>> = {
   moon: 'to join Moon Expedition… because of your great skill as a navigator, entrance expenses paid.',
 };
 
-/** An Opportunity card: a heading, then paragraphs. */
-export function opportunity(card: InviteCard): [heading: string, ...text: string[]] {
+/** A card: a heading, then paragraphs. */
+export function card(card: CardFace): [heading: string, ...text: string[]] {
+  if (card.deck === 'knowhow') {
+    return ['EXPERIENCE CARD', `May move… ${card.steps} square${card.steps === 1 ? '' : 's'}`, 'in place of throwing the dice on any move.'];
+  }
   const sell = 'May save or sell.';
   if (card.kind === 'any') return ['GOLDEN OPPORTUNITY', `to move to the Entrance Square of the Career of your choice… ${NORMAL}`, sell];
   if (card.kind === 'holiday') return ['OPPORTUNITY', 'to take Bermuda Vacation. Meet normal requirements.', sell];

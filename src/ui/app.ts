@@ -1,7 +1,6 @@
 // Starts the page and passes each message from the server to the part that shows it.
 
 import content from '../content/careers.ts';
-import { spaceAt } from '../engine.ts';
 import { waiting } from './actions.ts';
 import { drawBoard, placeTokens, turnBoard } from './board.ts';
 import { describeSpace } from './describe.ts';
@@ -11,7 +10,7 @@ import { refreshLanding, showLanding } from './landing.ts';
 import { showLobby } from './lobby.ts';
 import { reducedMotion } from './motion.ts';
 import { connect } from './net.ts';
-import { renderPanel, showSpace } from './panel.ts';
+import { renderPanel } from './panel.ts';
 import { playMove } from './playback.ts';
 import { game, hasRoom, playing, room, setGame, setRoom } from './session.ts';
 import { renderWinActions, showWinner } from './winner.ts';
@@ -45,12 +44,9 @@ function clearGame() {
 }
 
 function startBoard() {
-  const drawn = drawBoard(content, showSpace, (space, place) =>
+  const drawn = drawBoard(content, (space, place) =>
     zoomSquare($('zoom'), content, drawn, place, `${space.name}. ${describeSpace(content, space)}`));
   $('board').replaceChildren(drawn.svg);
-  drawn.svg.addEventListener('mouseleave', () => {
-    if (playing() && !$('zoom').open) showSpace(spaceAt(content, game().players[game().active].pos));
-  });
   return drawn;
 }
 
