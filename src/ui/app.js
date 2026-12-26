@@ -120,19 +120,34 @@ async function receive(next) {
   } else if (changed) showLanding(before, next);
 }
 
+// The server does not send formulas back in the lobby, so this device remembers
+// its own, just as it remembers its seat.
+function savedFormula() {
+  const goal = JSON.parse(localStorage.getItem('careers-formula'));
+  if (!goal) return h('span', { textContent: 'Formula saved.' });
+  return h('div', { className: 'formula' },
+    h('span', { className: 'coin', textContent: money(goal.coin * 1000), title: 'Money' }),
+    h('span', { className: 'renown', textContent: `★ ${goal.renown}`, title: 'Fame' }),
+    h('span', { className: 'joy', textContent: `♥ ${goal.joy}`, title: 'Happiness' }));
+}
+
 function buildSeatForm() {
   const form = $('seat-form');
   form.replaceChildren();
   form.onsubmit = null;
   if (room.you === null) return;
   if (room.seats[room.you].ready) {
-    form.append('Formula saved. ', button('Change formula', () => link.send({ type: 'unlock' }), 'quiet'));
+    form.append(savedFormula(), button('Change formula', () => link.send({ type: 'unlock' }), 'quiet'));
     return;
   }
   const fields = goalFields();
   form.append(h('h2', { textContent: 'Secret formula' }),
     ...fields.labels, h('button', { type: 'submit', textContent: 'Save formula' }));
-  form.onsubmit = (e) => { e.preventDefault(); link.send({ type: 'formula', goal: fields.read() }); };
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const goal = fields.read();
+    if (link.send({ type: 'formula', goal })) localStorage.setItem('careers-formula', JSON.stringify(goal));
+  };
 }
 
 function renderLobby() {

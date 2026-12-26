@@ -172,6 +172,8 @@ dialog button { margin: 8px 8px 0 0; }
 #seat-form .coin { --ink: #91cdf2; }
 #seat-form .renown { --ink: var(--renown); }
 #seat-form .joy { --ink: var(--joy); }
+.formula { display: flex; flex-wrap: wrap; gap: 4px 26px; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.formula span { color: var(--ink); }
 #seat-form .score { font-size: 20px; font-variant-numeric: tabular-nums; }
 #seat-form input { grid-column: 1 / -1; width: 100%; padding: 0; margin: 0; height: 30px; accent-color: var(--ink); cursor: pointer; }
 
