@@ -87,9 +87,9 @@ body:has(#lobby:not([hidden])) { background: radial-gradient(ellipse at top, #34
 .offer button { margin: 6px 6px 0 0; }
 .seat-note { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; font-size: 14px; color: var(--soft); }
 
-#game { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; padding: 12px; height: 100vh; }
-#table { container-type: inline-size; position: relative; align-self: center; justify-self: center; aspect-ratio: 1; width: 100%; max-width: calc(100vh - 24px); }
-#turn-board { position: absolute; z-index: 1; top: 6px; left: 6px; width: 40px; height: 40px; padding: 0; border-radius: 50%; font-size: 22px; line-height: 1; box-shadow: 0 2px 8px #0008; }
+#game { display: grid; grid-template-columns: minmax(0, 1fr) 360px; height: 100dvh; }
+#table { container-type: inline-size; position: relative; align-self: center; justify-self: center; aspect-ratio: 1; width: 100%; max-width: 100dvh; }
+#turn-board { position: absolute; z-index: 1; top: 4px; left: 4px; width: 38px; height: 38px; padding: 0; border-radius: 50%; font-size: 22px; line-height: 1; box-shadow: 0 2px 8px #0008; }
 #board svg { display: block; width: 100%; height: auto; }
 #centre { margin-bottom: 14px; }
 #turn { overflow-wrap: anywhere; font-size: 25px; }
@@ -113,7 +113,7 @@ body:has(#lobby:not([hidden])) { background: radial-gradient(ellipse at top, #34
 .cube .die { position: absolute; inset: 0; border-radius: 9%; backface-visibility: hidden; box-shadow: inset 0 0 0 2px #c9bda8; }
 #space-text { margin: 6px 0 0; color: var(--soft); font-size: 15px; }
 
-aside { overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 2px; }
+aside { overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 12px; }
 #choices, .player, details { background: var(--panel); border-radius: 12px; padding: 14px; }
 #prompt { margin: 0 0 10px; }
 #prompt:empty, #message:empty { display: none; }
@@ -143,7 +143,7 @@ dialog label input:not([type=checkbox]) { width: 60%; min-width: 0; }
 dialog fieldset { border: 1px solid var(--line); border-radius: 10px; margin: 12px 0; }
 dialog button { margin: 8px 8px 0 0; }
 
-@media (max-width: 900px) { #game { grid-template-columns: minmax(0, 1fr); height: auto; } #turn-board { position: static; margin-bottom: -8px; } #table { max-width: none; } aside { overflow: visible; } #choices { order: -1; } }
+@media (max-width: 900px) { #game { grid-template-columns: minmax(0, 1fr); height: auto; } #turn-board { position: static; margin: 5px; } #table { max-width: none; } aside { overflow: visible; } #choices { order: -1; } }
 @media (min-width: 600px) and (max-width: 900px) {
   aside { display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
   aside > :not(#me, #choices) { grid-column: 1 / -1; }

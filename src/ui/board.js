@@ -263,8 +263,8 @@ export function turnBoard(board) {
 /** Pointing at a square calls onPick. Clicking it also calls onOpen with its place on the board. */
 export function drawBoard(c, onPick, onOpen) {
   const lay = layout(c);
-  const svg = el('svg', { viewBox: '-14 -14 2028 2028', 'aria-label': 'Careers board' });
-  svg.append(el('rect', { x: -14, y: -14, width: 2028, height: 2028, fill: '#35261c' }),
+  const svg = el('svg', { viewBox: '-4 -4 2008 2008', 'aria-label': 'Careers board' });
+  svg.append(el('rect', { x: -4, y: -4, width: 2008, height: 2008, fill: '#35261c' }),
     el('rect', { width: 2000, height: 2000, fill: '#6995a1' }));
   centre(svg);
   function spaceGroup(space, pos, spot, angle) {
