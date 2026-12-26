@@ -53,6 +53,6 @@ export function showWinner() {
   // Only a new game ends the party. Browsers can still force a dialog to close.
   dialog.onclose = () => {
     stop();
-    if (playing()) showWinner();
+    if (playing() && game().winner !== null) showWinner();
   };
 }

@@ -176,3 +176,20 @@ test('winning opens a party that only a new game ends', async ({ table }) => {
   for (const page of [ann, bob]) await expect(page.getByRole('button', { name: 'Save formula' })).toBeVisible();
   await expect(cat.locator('#identity')).toHaveText('Who are you?');
 });
+
+test('a browser that missed the start of a new game catches up', async ({ table }) => {
+  table.deal(['Ann', 'Bob', 'Cat'], ([ann], game) => {
+    Object.assign(ann, { cash: 30000, renown: 20, joy: 20 });
+    game.winner = 0;
+    game.turnNo = 40;
+  });
+  const page = await table.open('Ann');
+  await expect(page.locator('#win')).toBeVisible();
+  // Ann's phone is asleep while the others start again without her.
+  table.deal(['Bob', 'Cat'], () => {});
+  table.room.moves = 9;
+  await table.drop('Ann');
+  await expect(page.locator('#turn')).toHaveText("Bob's turn");
+  await expect(page.locator('#win')).toBeHidden();
+  await expect(page.locator('.token')).toHaveCount(2);
+});

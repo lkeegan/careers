@@ -37,6 +37,13 @@ function stopAnimation() {
   lockChoices(false);
 }
 
+function clearGame() {
+  stopAnimation();
+  setGame();
+  board = null;
+  closeDialogs();
+}
+
 function startBoard() {
   const drawn = drawBoard(content, showSpace, (space, place) =>
     zoomSquare($('zoom'), content, drawn, place, `${space.name}. ${describeSpace(content, space)}`));
@@ -59,14 +66,14 @@ async function receive(next: RoomView) {
   const before = setRoom(next);
   $('lobby-error').textContent = '';
   if (next.phase === 'lobby') {
-    stopAnimation();
-    setGame();
-    board = null;
-    closeDialogs();
+    clearGame();
     show('lobby');
     showLobby(before);
     return;
   }
+  // The lobby in between is missed by a browser that was asleep.
+  const old = before?.game;
+  if (old && (next.game.turnNo < old.turnNo || (old.winner !== null && next.game.winner === null))) clearGame();
   // Presence updates can arrive during a roll. Keep the latest snapshot without
   // restarting the animation, and skip stale moves on reconnect.
   if (animation && before?.moves === next.moves) return;
