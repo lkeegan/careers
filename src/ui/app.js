@@ -34,10 +34,10 @@ function openDialog(title, ...body) {
 }
 const closeButton = (text = 'Cancel') => button(text, () => $('dialog').close());
 
-function goalFields() {
+function goalFields(start) {
   const names = ['coin', 'renown', 'joy'];
   const inputs = names.map((name) => h('input', {
-    type: 'range', min: 0, max: GOAL_POINTS, step: 1, value: GOAL_POINTS / 3, name,
+    type: 'range', min: 0, max: GOAL_POINTS, step: 1, value: start?.[name] ?? GOAL_POINTS / 3, name,
   }));
   const scores = names.map(() => h('span', { className: 'score' }));
   const labels = ['Money £1,000s', 'Fame ★', 'Happiness ♥'].map((title, i) =>
@@ -122,8 +122,11 @@ async function receive(next) {
 
 // The server does not send formulas back in the lobby, so this device remembers
 // its own, just as it remembers its seat.
+const storedFormula = () => JSON.parse(localStorage.getItem('careers-formula'));
+let changing = false; // start the sliders from the saved formula, but not in a new game
+
 function savedFormula() {
-  const goal = JSON.parse(localStorage.getItem('careers-formula'));
+  const goal = storedFormula();
   if (!goal) return h('span', { textContent: 'Formula saved.' });
   return h('div', { className: 'formula' },
     h('span', { className: 'coin', textContent: money(goal.coin * 1000), title: 'Money' }),
@@ -137,10 +140,11 @@ function buildSeatForm() {
   form.onsubmit = null;
   if (room.you === null) return;
   if (room.seats[room.you].ready) {
-    form.append(savedFormula(), button('Change formula', () => link.send({ type: 'unlock' }), 'quiet'));
+    form.append(savedFormula(), button('Change formula', () => { changing = link.send({ type: 'unlock' }); }, 'quiet'));
     return;
   }
-  const fields = goalFields();
+  const fields = goalFields(changing ? storedFormula() : null);
+  changing = false;
   form.append(h('h2', { textContent: 'Secret formula' }),
     ...fields.labels, h('button', { type: 'submit', textContent: 'Save formula' }));
   form.onsubmit = (e) => {
