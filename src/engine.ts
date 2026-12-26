@@ -4,7 +4,7 @@
 
 import type {
   Action, Card, Choice, Content, Corner, DealAction, DeckId, Effect, GameState, GameView, Goal, LogEvent, Move,
-  Offer, OfferAction, PathId, Pending, Player, Position, Side, Stat,
+  Offer, OfferAction, PathId, Pending, Player, Position, RingSpace, Side, Stat,
 } from './types.ts';
 
 export const GOAL_POINTS = 60;
@@ -82,6 +82,9 @@ const held = (p: Player, ids: string[]) => p.cards.filter((k) => ids.includes(k.
 /** Whichever of two players is not on turn. */
 export const offTurn = (s: GameView, a: number, b: number) => (a === s.active ? b : a);
 const samePos = (a: Position, b: Position) => a.ring === b.ring && a.path === b.path && a.step === b.step;
+/** The square at a position. */
+export const spaceAt = (c: Content, pos: Position): RingSpace =>
+  (pos.path ? c.paths[pos.path].spaces[pos.step] : c.ring[pos.ring]);
 const ringSpace = (c: Content, p: Player) => (p.pos.path ? null : c.ring[p.pos.ring]);
 const isHealer = (c: Content, p: Player) => p.degree !== null && p.degree === c.academy.healer;
 const isRetired = (p: Player) => Object.values(p.experience).some((n) => n >= 3);
@@ -411,7 +414,7 @@ function travel(c: Content, s: GameState, target: number) {
 
 function land(c: Content, s: GameState) {
   const p = s.players[s.active];
-  const landed = p.pos.path ? c.paths[p.pos.path].spaces[p.pos.step] : c.ring[p.pos.ring];
+  const landed = spaceAt(c, p.pos);
   // Keep the actual landing even if the square immediately sends the pawn away.
   s.landing = { id: (s.landing?.id ?? 0) + 1, player: s.active, pos: { ...p.pos } };
   note(s, { event: 'land', name: landed.name });

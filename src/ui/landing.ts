@@ -1,0 +1,76 @@
+// The popup that shows where a player landed and asks for any choice there.
+
+import content from '../content/careers.ts';
+import { spaceAt } from '../engine.ts';
+import { act, moveButtons, stopWaiting } from './actions.ts';
+import { squarePreview } from './board.ts';
+import { askBankruptcy, offerCard, openDeal } from './deals.ts';
+import { describeSpace, landingResults } from './describe.ts';
+import { holdOpen } from './dialogs.ts';
+import { $, button, h } from './dom.ts';
+import { prompt } from './panel.ts';
+import { game, room } from './session.ts';
+import type { RoomView } from '../server/room.ts';
+
+// The mover is often no longer the active player when the server replies.
+// Only that player's browser opens the square. OK is a local acknowledgement, but
+// a choice has to be made before the popup goes away.
+export function showLanding(before?: RoomView) {
+  const { you: me } = room();
+  const now = game();
+  if (me === null || now.winner !== null || $('dialog').open) return;
+  const old = before?.game;
+  const pending = now.active === me ? now.pending : null;
+  const landed = old && now.landing?.player === me && now.landing.id !== old.landing?.id ? now.landing : null;
+  const previousChoice = old?.active === me ? old.pending?.type : undefined;
+  const resolved = old && previousChoice && !now.pending && ['bump', 'degree', 'gamble'].includes(previousChoice);
+  if (!landed && !resolved && (!pending || pending.type === 'stay')) return;
+
+  const player = now.players[me];
+  const pos = landed ? landed.pos : resolved ? old.players[me].pos : player.pos;
+  const space = spaceAt(content, pos);
+  const dialog = $('landing');
+  const results = old ? landingResults(content, old.players[me], player, pos) : [];
+  if (player.pos.ring !== pos.ring && !player.pos.path) results.push(`Moved to ${spaceAt(content, player.pos).name}`);
+  if (player.arrival) results.push('You must enter on your next turn.');
+  if (resolved && !landed && !results.length && previousChoice === 'gamble') return;
+
+  const choices = h('div', { className: 'landing-actions' }, ...(pending ? moveButtons((move) => {
+    dialog.close();
+    if (move.type === 'bankrupt') askBankruptcy();
+    else act(move);
+  }) : [button('OK', () => dialog.close(), 'primary')]));
+  // These can be settled with another player's help.
+  if (pending?.type === 'bump' || pending?.type === 'pay') {
+    choices.append(button('Make a deal', () => { dialog.close(); openDeal(); }));
+  }
+  holdOpen(dialog, !!pending);
+
+  const heading = pos.path ? content.paths[pos.path].name : 'You landed on';
+  dialog.replaceChildren(
+    h('p', { className: 'landing-caption', textContent: heading }),
+    h('h2', { id: 'landing-title', textContent: space.name }),
+    squarePreview(content, pos),
+    h('p', { textContent: describeSpace(content, space) }),
+    ...results.map((textContent) => h('div', { className: 'landing-result', textContent })),
+    ...(pending ? [h('p', { className: 'landing-prompt', textContent: prompt() })] : []),
+    choices,
+    h('p', { id: 'landing-error', className: 'error', role: 'alert' }),
+    // Below the choices, so that an offer arriving does not move them.
+    h('div', { id: 'landing-offers' }, ...(pending ? now.offers.map(offerCard) : [])));
+  $('zoom').close();
+  dialog.showModal();
+  dialog.scrollTop = 0;
+}
+
+/** Let a choice be made again after an offer changes or the server refuses something. */
+export function refreshLanding(message = '') {
+  const { active, offers, pending } = game();
+  stopWaiting();
+  if (room().you !== active || !pending) return;
+  if (!$('landing').open) showLanding();
+  if (!$('landing').open) return;
+  $('landing-error').textContent = message;
+  $('landing-offers').replaceChildren(...offers.map(offerCard));
+  for (const b of document.querySelectorAll<HTMLButtonElement>('#landing button')) b.disabled = false;
+}

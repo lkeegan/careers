@@ -19,20 +19,28 @@ interface Handlers {
   onStatus(connected: boolean): void;
 }
 
+let ws: WebSocket | undefined;
+
+/** Send something to the server. Returns false if there is no connection. */
+export function send(message: ClientMessage) {
+  if (ws?.readyState !== WebSocket.OPEN) return false;
+  ws.send(JSON.stringify(message));
+  return true;
+}
+
+/** Join the room, and rejoin whenever the connection drops. */
 export function connect({ onRoom, onError, onStatus }: Handlers) {
   const url = new URL('/api/socket', document.querySelector<HTMLMetaElement>('meta[name="worker"]')!.content || location.origin);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-  let ws: WebSocket;
   let retry = 0;
   let timer: ReturnType<typeof setTimeout>;
   let heard = 0;
 
-  const post = (msg: ClientMessage) => ws.send(JSON.stringify(msg));
   const open = () => {
     clearTimeout(timer);
-    ws = new WebSocket(url);
-    const mine = ws;
-    ws.onopen = () => { heard = Date.now(); post({ type: 'hello', token: seatToken() }); };
+    const mine = new WebSocket(url);
+    ws = mine;
+    ws.onopen = () => { heard = Date.now(); send({ type: 'hello', token: seatToken() }); };
     ws.onmessage = ({ data }) => {
       if (mine !== ws) return;
       heard = Date.now();
@@ -49,21 +57,12 @@ export function connect({ onRoom, onError, onStatus }: Handlers) {
     };
   };
   setInterval(() => {
-    if (ws.readyState !== WebSocket.OPEN) return;
+    if (ws?.readyState !== WebSocket.OPEN) return;
     if (Date.now() - heard > 50000) { ws.close(); onStatus(false); open(); } else ws.send('ping');
   }, 20000);
   // Phones drop connections while locked, so check as soon as we are back.
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && ws.readyState > WebSocket.OPEN) { retry = 0; open(); }
+    if (!document.hidden && ws && ws.readyState > WebSocket.OPEN) { retry = 0; open(); }
   });
   open();
-
-  return {
-    /** Returns false if there is no connection. */
-    send(msg: ClientMessage) {
-      if (ws.readyState !== WebSocket.OPEN) return false;
-      post(msg);
-      return true;
-    },
-  };
 }
