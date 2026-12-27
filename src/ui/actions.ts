@@ -4,7 +4,7 @@ import content from '../content/careers.ts';
 import { entryRoute, legalActions, spaceAt } from '../engine.ts';
 import { describeAction, money } from './describe.ts';
 import { closeButton, openDialog } from './dialogs.ts';
-import { $, button, h } from './dom.ts';
+import { $, button, h, write } from './dom.ts';
 import { send } from './net.ts';
 import { game, room } from './session.ts';
 import type { Action, Answer, Move } from '../types.ts';
@@ -52,6 +52,38 @@ function colour(action: Move, first: boolean) {
   return first && action.type !== 'bankrupt' ? 'primary' : '';
 }
 
-/** A button for each move the active player may make. */
-export const moveButtons = (press: (move: Move) => void) => legalActions(content, game()).map((move, i) =>
-  button(describeAction(content, game(), move), () => press(move), colour(move, i === 0)));
+type Amount = Extract<Move, { count: number }>;
+
+/** Pick one of several amounts, which differ only in how many. */
+function amountPicker(moves: Amount[], press: (move: Move) => void) {
+  let picked = 0;
+  const count = h('output');
+  const confirm = button('', () => press(moves[picked]), 'primary');
+  const step = (text: string, label: string, to: () => number) =>
+    Object.assign(button(text, () => pick(to())), { ariaLabel: label });
+  const fewer = step('−', 'Fewer', () => picked - 1);
+  const more = step('+', 'More', () => picked + 1);
+  const most = step('Max', 'As many as possible', () => moves.length - 1);
+  const pick = (to: number) => {
+    picked = Math.max(0, Math.min(moves.length - 1, to));
+    count.textContent = String(moves[picked].count);
+    write(confirm, describeAction(content, game(), moves[picked]));
+    // Really disabling a button would lose the keyboard focus.
+    fewer.ariaDisabled = String(picked === 0);
+    more.ariaDisabled = most.ariaDisabled = String(picked === moves.length - 1);
+  };
+  pick(0);
+  return [h('div', { className: 'amount' }, fewer, count, more, moves.length > 3 && most), confirm];
+}
+
+/** Buttons for every move the active player may make. */
+export function moveButtons(press: (move: Move) => void) {
+  const moves = legalActions(content, game());
+  const amounts = moves.filter((move): move is Amount => 'count' in move);
+  const pickAmount = amounts.length > 1;
+  return [
+    ...(pickAmount ? amountPicker(amounts, press) : []),
+    ...moves.filter((move) => !pickAmount || !('count' in move)).map((move, i) =>
+      button(describeAction(content, game(), move), () => press(move), colour(move, i === 0 && !pickAmount))),
+  ];
+}

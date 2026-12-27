@@ -1,21 +1,23 @@
-// The popup that shows where a player landed and asks for any choice there.
+// Shows what landing on a square did, or asks for any choice there in a popup.
 
 import content from '../content/careers.ts';
 import { spaceAt } from '../engine.ts';
 import { act, moveButtons, stopWaiting } from './actions.ts';
-import { squareFace } from './board.ts';
+import { boardSpot, squareFace } from './board.ts';
 import { askBankruptcy, offerCard, openDeal } from './deals.ts';
 import { describeSpace, landingResults } from './describe.ts';
 import { holdOpen } from './dialogs.ts';
 import { $, button, h } from './dom.ts';
 import { prompt } from './panel.ts';
+import { showResult } from './result.ts';
 import { game, room } from './session.ts';
+import type { Board } from './board.ts';
 import type { RoomView } from '../server/room.ts';
 
 // The mover is often no longer the active player when the server replies.
-// Only that player's browser opens the square. OK is a local acknowledgement, but
-// a choice has to be made before the popup goes away.
-export function showLanding(before?: RoomView) {
+// Only that player's browser shows what the square did. It opens a popup for a choice,
+// which has to be made before the popup goes away.
+export function showLanding(before?: RoomView, board?: Board | null) {
   const { you: me } = room();
   const now = game();
   if (me === null || now.winner !== null || $('dialog').open) return;
@@ -29,24 +31,28 @@ export function showLanding(before?: RoomView) {
   const player = now.players[me];
   const pos = landed ? landed.pos : resolved ? old.players[me].pos : player.pos;
   const space = spaceAt(content, pos);
-  // Ways in to a career do nothing until the next turn.
-  if (space.entrance && !pending) return;
-  const dialog = $('landing');
   const results = old ? landingResults(content, old.players[me], player, pos) : [];
   if (player.pos.ring !== pos.ring && !player.pos.path) results.push(`Moved to ${spaceAt(content, player.pos).name}`);
+  if (!pending) {
+    if (previousChoice === 'gamble' && !results.length && now.playback?.length) results.push('You broke even');
+    // Ways in to a career do nothing until the next turn.
+    if (!board || space.entrance || !(landed || results.length)) return;
+    showResult(boardSpot(board.lay, player.pos), space.name, results.length ? results : [describeSpace(content, space)]);
+    return;
+  }
   if (player.arrival) results.push('You must enter on your next turn.');
-  if (resolved && !landed && !results.length && previousChoice === 'gamble') return;
+  const dialog = $('landing');
 
-  const choices = h('div', { className: 'landing-actions' }, ...(pending ? moveButtons((move) => {
+  const choices = h('div', { className: 'landing-actions' }, ...moveButtons((move) => {
     dialog.close();
     if (move.type === 'bankrupt') askBankruptcy();
     else act(move);
-  }) : [button('OK', () => dialog.close(), 'primary')]));
+  }));
   // These can be settled with another player's help.
-  if (pending?.type === 'bump' || pending?.type === 'pay') {
+  if (pending.type === 'bump' || pending.type === 'pay') {
     choices.append(button('Make a deal', () => { dialog.close(); openDeal(); }));
   }
-  holdOpen(dialog, !!pending);
+  holdOpen(dialog);
 
   const heading = pos.path ? content.paths[pos.path].name : 'You landed on';
   dialog.replaceChildren(
@@ -55,11 +61,11 @@ export function showLanding(before?: RoomView) {
     squareFace(content, pos),
     h('p', { textContent: describeSpace(content, space) }),
     ...results.map((textContent) => h('div', { className: 'landing-result', textContent })),
-    ...(pending ? [h('p', { className: 'landing-prompt', textContent: prompt() })] : []),
+    h('p', { className: 'landing-prompt', textContent: prompt() }),
     choices,
     h('p', { id: 'landing-error', className: 'error', role: 'alert' }),
     // Below the choices, so that an offer arriving does not move them.
-    h('div', { id: 'landing-offers' }, ...(pending ? now.offers.map(offerCard) : [])));
+    h('div', { id: 'landing-offers' }, ...now.offers.map(offerCard)));
   $('zoom').close();
   dialog.showModal();
   dialog.scrollTop = 0;

@@ -7,9 +7,9 @@ export function openDialog(title: string, ...body: Node[]) {
 }
 export const closeDialogs = () => { for (const id of ['dialog', 'landing', 'zoom', 'win'] as const) $(id).close(); };
 /** Stop Escape and the back gesture closing a dialog that needs an answer. */
-export function holdOpen(dialog: HTMLDialogElement, held = true) {
+export function holdOpen(dialog: HTMLDialogElement) {
   dialog.onkeydown = dialog.oncancel = (e: Event) => {
-    if (held && (e.type === 'cancel' || (e as KeyboardEvent).key === 'Escape')) e.preventDefault();
+    if (e.type === 'cancel' || (e as KeyboardEvent).key === 'Escape') e.preventDefault();
   };
 }
 export const closeButton = (text = 'Cancel') => button(text, () => $('dialog').close());

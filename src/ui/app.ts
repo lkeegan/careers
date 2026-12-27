@@ -11,6 +11,7 @@ import { showLobby } from './lobby.ts';
 import { connect } from './net.ts';
 import { renderPanel } from './panel.ts';
 import { playMove } from './playback.ts';
+import { hideResult, placeResult } from './result.ts';
 import { game, hasRoom, playing, room, setGame, setRoom } from './session.ts';
 import { renderWinActions, showWinner } from './winner.ts';
 import { zoomSquare } from './zoom.ts';
@@ -37,6 +38,7 @@ function stopAnimation() {
 
 function clearGame() {
   stopAnimation();
+  hideResult();
   setGame();
   board = null;
   closeDialogs();
@@ -88,7 +90,7 @@ async function receive(next: RoomView) {
   if (latest.winner !== null) {
     if (before?.game?.winner == null) showWinner();
     else if ($('win').open) renderWinActions();
-  } else if (changed) showLanding(before);
+  } else if (changed) showLanding(before, board);
   // Offers come and go without counting as moves.
   else if (offerIds(before) !== offerIds(next)) refreshLanding();
 }
@@ -113,7 +115,10 @@ $('dialog').onclose = () => {
   if (playing() && !animation && !waiting() && !$('landing').open) showLanding();
 };
 
-$('turn-board').onclick = () => { if (board) turnBoard(board); };
+$('turn-board').onclick = () => {
+  if (board) turnBoard(board);
+  placeResult();
+};
 
 connect({
   onRoom: receive,

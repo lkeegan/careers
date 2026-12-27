@@ -1,3 +1,5 @@
+import content from '../src/content/careers.ts';
+import { apply } from '../src/engine.ts';
 import { expect, giveMove, test } from './table.ts';
 
 test('a move plays out, shows its result and passes the turn', async ({ table }) => {
@@ -7,13 +9,14 @@ test('a move plays out, shows its result and passes the turn', async ({ table })
   await expect(ann.locator('#turn')).toHaveText('Your turn');
   await expect(bob.locator('#actions button')).toHaveCount(0);
   await ann.locator('#actions').getByRole('button', { name: 'Use Move 1' }).click();
-  const popup = ann.getByRole('dialog', { name: 'Pay Food Bills' });
-  await expect(popup).toContainText('−£250 cash');
-  await popup.getByRole('button', { name: 'OK' }).click();
-  await expect(popup).toBeHidden();
+  const result = ann.locator('#result');
+  await expect(result).toContainText('Pay Food Bills');
+  await expect(result).toContainText('−£250 cash');
+  await expect(ann.getByRole('dialog')).toHaveCount(0);
   await expect(ann.locator('#turn')).toHaveText("Bob's turn");
   await expect(bob.locator('#turn')).toHaveText('Your turn');
-  await expect(bob.locator('#landing')).toBeHidden();
+  await expect(bob.locator('#result')).toBeEmpty();
+  await expect(result).toBeEmpty(); // goes away by itself
 });
 
 test('entering a career asks before taking the fee', async ({ table }) => {
@@ -22,7 +25,7 @@ test('entering a career asks before taking the fee', async ({ table }) => {
   await page.locator('#actions').getByRole('button', { name: 'Enter Farming, using Move 1' }).click();
   await expect(page.locator('#dialog')).toContainText('Cash after entry: £4,000');
   await page.locator('#dialog').getByRole('button', { name: 'Pay £1,000' }).click();
-  await expect(page.locator('#landing')).toContainText('+2 happiness');
+  await expect(page.locator('#result')).toContainText('+2 happiness');
   await expect(page.locator('#me')).toContainText('£4,000');
 });
 
@@ -56,7 +59,8 @@ test('landing on someone can be settled with a deal', async ({ table }) => {
 
   await expect(popup).toContainText('Bob gives £300.');
   await popup.getByRole('button', { name: 'Accept' }).click();
-  await expect(popup.getByRole('button')).toHaveText(['OK']);
+  await expect(popup).toBeHidden();
+  await expect(ann.locator('#result')).toContainText('−£');
   // Then a quarter of the £1,300 goes on groceries.
   await expect(ann.locator('#me')).toContainText('£975');
   expect(table.room.game!.players[1].pos).toEqual({ ring: 10 });
@@ -74,6 +78,7 @@ test('landing on the way in to a career only opens a popup for a choice', async 
   await ann.locator('#actions').getByRole('button', { name: 'Use Move 1' }).click();
   await expect(ann.locator('#turn')).toHaveText("Bob's turn");
   await expect(ann.locator('#landing')).toBeHidden();
+  await expect(ann.locator('#result')).toBeEmpty();
 
   // Bob lands on Ann, so there is something to decide, but nothing to read afterwards.
   await expect(bob.locator('#turn')).toHaveText('Your turn');
@@ -111,18 +116,44 @@ test('an ambulance takes a player to Hospital', async ({ table }) => {
   await expect(page.locator('.ambulance')).not.toBeAttached({ timeout: 15_000 });
   await expect(tokens).toHaveCount(2);
   await expect(tokens.first()).toHaveAttribute('style', /translate\(150px, 1850px\)/);
-  await expect(page.locator('#landing')).toContainText('Moved to Hospital');
+  await expect(page.locator('#result')).toContainText('Moved to Hospital');
 });
 
 test('money rains on a player who lands on Payday', async ({ table }) => {
-  table.deal(['Ann', 'Bob'], ([ann], game) => { ann.pos = { ring: 30 }; giveMove(game, ann, 2); });
+  table.deal(['Ann', 'Bob'], ([ann, bob], game) => { ann.pos = { ring: 30 }; bob.pos = { ring: 12 }; giveMove(game, ann, 2); });
   const page = await table.open('Ann');
   await page.locator('#actions').getByRole('button', { name: 'Use Move 2' }).click();
   await expect(page.locator('.money')).toHaveCount(2);
   await expect(page.locator('.money')).toHaveCount(0);
   await expect(page.locator('#board .token')).toHaveCount(2);
   await expect(page.locator('.arm')).toHaveCount(0);
-  await expect(page.locator('#landing')).toContainText('+£2,000 cash');
+  await expect(page.locator('#result')).toContainText('+£2,000 cash');
+});
+
+test('an amount is picked with a counter', async ({ table }) => {
+  table.deal(['Ann', 'Bob'], ([ann], game) => { ann.pos = { ring: content.ring.findIndex((space) => space.name === 'Stock Market') - 1 }; ann.cash = 15_500; giveMove(game, ann, 1); });
+  const page = await table.open('Ann');
+  await page.locator('#actions').getByRole('button', { name: 'Use Move 1' }).click();
+  const popup = page.locator('#landing');
+  await expect(popup.getByRole('button')).toHaveText(['−', '+', 'Max', 'Buy 1 block for £3,000', 'No thanks']);
+  await popup.getByRole('button', { name: 'Fewer' }).click({ force: true });
+  await expect(popup.getByRole('status')).toHaveText('1');
+  await popup.getByRole('button', { name: 'More' }).click();
+  await expect(popup.getByRole('button', { name: 'Buy 2 blocks for £6,000' })).toBeVisible();
+  await popup.getByRole('button', { name: 'As many as possible' }).click();
+  await expect(popup.getByRole('status')).toHaveText('5');
+  await popup.getByRole('button', { name: 'Fewer' }).click();
+
+  // Have the room roll dice that win back exactly what was spent.
+  let rng = 0;
+  while (apply(content, { ...table.room.game!, rng }, { type: 'gamble', count: 4 }).players[0].cash !== 15_500) rng++;
+  const { getRandomValues } = crypto;
+  crypto.getRandomValues = (array) => Object.assign(array!, { 0: rng });
+  await popup.getByRole('button', { name: 'Buy 4 blocks for £12,000' }).click();
+  await expect(page.locator('#result')).toContainText('You broke even');
+  crypto.getRandomValues = getRandomValues;
+  await expect(popup).toBeHidden();
+  await expect(page.locator('#turn')).toHaveText("Bob's turn");
 });
 
 test('turning down or withdrawing an offer leaves the choice open', async ({ table }) => {

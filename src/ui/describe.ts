@@ -93,7 +93,10 @@ export function describeAction(c: Content, s: GameView, a: Move): string {
       const { amount, cost } = tiers[a.tier];
       return `Buy ${amountOf(gives, amount)} ${NAMES[gives]} for ${money(cost)}`;
     }
-    case 'gamble': return `Play ${plural(a.count, 'time')} for ${money((q as Choice<'gamble'>).cost * a.count)}`;
+    case 'gamble': {
+      const { cost, sharedRoll } = q as Choice<'gamble'>;
+      return `Buy ${plural(a.count, sharedRoll ? 'painting' : 'block')} for ${money(cost * a.count)}`;
+    }
     case 'spend': {
       const { per, gives, amount } = q as Choice<'splurge'>;
       return `Spend ${money(per * a.count)} for ${amountOf(gives, amount * a.count)} ${NAMES[gives]}`;

@@ -132,7 +132,7 @@ const labels: Record<PathId, { cell: [x: number, y: number]; words: Word[]; art:
   uranium: { cell: [14, 10], words: [['Uranium', -52, 2, 130], ['PROSPECTING', -14, 28, 112], ['in', 0, 76], ['PERU', 0, 100]], art: 162 },
   moon: { cell: [12, 5], words: [['EXPEDITION', 0, -8], ['TO THE', 0, 18], ['Moon', 0, 80]], art: 160 },
 };
-interface Point { x: number; y: number }
+export interface Point { x: number; y: number }
 interface Lane { steps: Point[]; start: number; exit: number }
 interface Layout { ring: Point[]; lanes: Record<PathId, Lane> }
 /** Where a square is, and which way up it is printed. */
