@@ -211,7 +211,7 @@ const bumping = () => act(game((g, p) => {
 test('bumping sends a player to Park Bench without salary', () => {
   const s = act(bumping(), { type: 'bump', target: 1 });
   assert.equal(s.players[1].pos.ring, ring('lost'));
-  assert.deepEqual(s.playback![0], { player: 1, pos: { ring: ring('lost') }, bumped: true });
+  assert.deepEqual(s.playback![0], { player: 1, pos: { ring: ring('lost') }, by: 'catapult' });
   assert.equal(s.players[1].cash, 1000);
   assert.equal(s.players[0].joy, 4);
 });
@@ -401,5 +401,6 @@ test('the landing preview keeps the original square after a trip to hospital', (
   });
   const next = act(s, { type: 'enter', steps: 1 });
   assert.deepEqual(next.players[0].pos, { ring: ring('infirmary') });
+  assert.deepEqual(next.playback, [{ player: 0, pos: { path: 'sea', step: 0 } }, { player: 0, pos: { ring: ring('infirmary') }, by: 'ambulance' }]);
   assert.deepEqual(viewFor(next, 0).landing, { id: 1, player: 0, pos: { path: 'sea', step: 0 } });
 });

@@ -79,6 +79,18 @@ test('a bumped player is catapulted to Park Bench', async ({ table }) => {
   await expect(tokens.nth(1)).toHaveAttribute('style', /translate\(150px, 150px\)/);
 });
 
+test('an ambulance takes a player to Hospital', async ({ table }) => {
+  table.deal(['Ann', 'Bob'], ([ann], game) => { ann.pos = { path: 'uranium', step: 5 }; giveMove(game, ann, 1); });
+  const page = await table.open('Ann');
+  const tokens = page.locator('#board .token');
+  await page.locator('#actions').getByRole('button', { name: 'Use Move 1' }).click();
+  await expect(page.locator('.ambulance')).toBeAttached();
+  await expect(page.locator('.ambulance')).not.toBeAttached({ timeout: 15_000 });
+  await expect(tokens).toHaveCount(2);
+  await expect(tokens.first()).toHaveAttribute('style', /translate\(150px, 1850px\)/);
+  await expect(page.locator('#landing')).toContainText('Moved to Hospital');
+});
+
 test('turning down or withdrawing an offer leaves the choice open', async ({ table }) => {
   table.deal(['Ann', 'Bob'], ([ann, bob], game) => {
     ann.pos = bob.pos = { ring: 10 };

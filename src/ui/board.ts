@@ -429,6 +429,10 @@ export function boardSpot(lay: Layout, pos: Position) {
   return pos.path ? lay.lanes[pos.path].steps[pos.step] : lay.ring[pos.ring];
 }
 
+/** Stands a pawn on a spot, so that it stays upright however the board is turned. */
+export const uprightAt = ({ x, y }: Point, dx = 0, dy = 0, scale = 1) =>
+  `translate(${x}px, ${y}px) rotate(calc(-1 * var(--turn))) translate(${dx}px, ${dy}px) scale(${scale})`;
+
 export function placeTokens({ tokens, lay }: Board, players: Player[], active: number) {
   const spots = players.map(({ pos }) => boardSpot(lay, pos));
   spots.forEach((spot, i) => {
@@ -439,8 +443,7 @@ export function placeTokens({ tokens, lay }: Board, players: Player[], active: n
     const dx = (k % 3 - (Math.min(here.length, 3) - 1) / 2) * 78 * scale;
     const dy = (here.length > 3 ? (k < 3 ? -50 : 50) * scale : 0);
     const token = tokens.children[i] as SVGGElement;
-    // Pawns stay upright and side by side however the board is turned.
-    token.style.transform = `translate(${spot.x}px, ${spot.y}px) rotate(calc(-1 * var(--turn))) translate(${dx}px, ${dy}px) scale(${scale})`;
+    token.style.transform = uprightAt(spot, dx, dy, scale);
     token.classList.toggle('active', i === active);
   });
 }

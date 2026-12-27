@@ -380,9 +380,8 @@ function move(c: Content, s: GameState, steps: number) {
   land(c, s);
 }
 
-function recordStep(s: GameState, player = s.active) {
-  // Players only ever move out of turn by being bumped.
-  s.playback!.push({ player, pos: { ...s.players[player].pos }, ...(player !== s.active && { bumped: true }) });
+function recordStep(s: GameState, player = s.active, by?: 'catapult' | 'ambulance') {
+  s.playback!.push({ player, pos: { ...s.players[player].pos }, ...(by && { by }) });
 }
 
 function advance(c: Content, s: GameState, p: Player, steps: number) {
@@ -422,7 +421,8 @@ function land(c: Content, s: GameState) {
 function sendTo(c: Content, s: GameState, index: number, corner: Corner) {
   const p = s.players[index];
   p.pos = { ring: cornerAt(c, corner) };
-  recordStep(s, index);
+  // Players only ever move out of turn by being bumped.
+  recordStep(s, index, index !== s.active ? 'catapult' : corner === 'infirmary' ? 'ambulance' : undefined);
   p.arrival = null;
   p.doubleJoy = false;
 }

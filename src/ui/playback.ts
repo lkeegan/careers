@@ -1,11 +1,11 @@
 import { boardSpot, placeTokens, turned } from './board.ts';
+import { fetchPawn } from './ambulance.ts';
 import { flingPawn } from './fling.ts';
 import { animator, pace, reducedMotion, rotations, standUp } from './motion.ts';
 import type { Board } from './board.ts';
 import type { Timing } from './motion.ts';
+import type { Step } from './stage.ts';
 import type { Frame, GameView, Player, Position } from '../types.ts';
-
-type Step = Extract<Frame, { pos: Position }>;
 
 // Opposite faces add to seven. Each pip occupies one cell of a 3×3 grid.
 const pips = [[5], [1, 9], [1, 5, 9], [1, 3, 7, 9], [1, 3, 5, 7, 9], [1, 3, 4, 6, 7, 9]];
@@ -135,12 +135,12 @@ export async function playMove(board: Board, before: GameView, frames: Frame[], 
       continue;
     }
     if (still) continue;
-    if (frame.bumped) {
-      await flingPawn(board, positions, before.active, frame.player, frame.pos, signal);
+    if (frame.by) {
+      await { catapult: flingPawn, ambulance: fetchPawn }[frame.by](board, positions, before.active, frame, signal);
       continue;
     }
     const start = i;
-    while (frames[i + 1]?.player === frame.player) i++;
+    while (frames[i + 1]?.player === frame.player && !(frames[i + 1] as Step).by) i++;
     await runPawn(board, positions, before.active, frames.slice(start, i + 1) as Step[], signal);
   }
 }

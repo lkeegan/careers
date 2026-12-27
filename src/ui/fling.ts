@@ -1,12 +1,14 @@
 // A bumped pawn is catapulted to Park Bench, lands in a puff of dust and gets up.
 
-import { COLOURS, boardSpot, el, placeTokens, turned } from './board.ts';
-import { figure, pose } from './figure.ts';
-import { animator, rotations, standUp } from './motion.ts';
+import { el, turned } from './board.ts';
+import { pose } from './figure.ts';
+import { rotations, standUp } from './motion.ts';
+import { takeStage } from './stage.ts';
 import type { Board } from './board.ts';
 import type { Pose } from './figure.ts';
 import type { Animate, Timing } from './motion.ts';
-import type { Player, Position } from '../types.ts';
+import type { Step } from './stage.ts';
+import type { Player } from '../types.ts';
 
 const MIDDLE = -25; // of a pawn with its legs out, which it spins around
 const LYING = 26; // how far that is from the ground when it lies on its side
@@ -29,31 +31,10 @@ function puff(place: string, animate: Animate<Animation>) {
   return dust;
 }
 
-export async function flingPawn(board: Board, positions: Player[], active: number, player: number, pos: Position, signal: AbortSignal) {
-  const pawn = board.tokens.children[player] as SVGGElement;
-  const spot = () => turned(boardSpot(board.lay, positions[player].pos));
-  const start = pawn.style.transform, a = spot();
-  positions[player].pos = pos;
-  placeTokens(board, positions, active);
-  const end = pawn.style.transform, b = spot();
-  pawn.style.transform = start;
+export async function flingPawn(board: Board, positions: Player[], active: number, step: Step, signal: AbortSignal) {
+  const { f, pawn, stage, start, end, from, to, animate, stop } = takeStage(board, positions, active, step, signal);
+  const a = turned(from), b = turned(to);
   const facing = b.x > a.x ? 1 : -1;
-
-  // Fly above the other pawns, keeping this one's place among them.
-  const gap = el('g');
-  const sky = el('g');
-  pawn.replaceWith(gap);
-  sky.append(pawn);
-  board.tokens.append(sky);
-  const f = figure(pawn, COLOURS[player]);
-  const { animate, stop } = animator(signal, () => {
-    if (!sky.isConnected) return;
-    f.restore();
-    f.legs.setAttribute('visibility', 'hidden');
-    pawn.style.transform = end;
-    gap.replaceWith(pawn);
-    sky.remove();
-  });
   const hop = (poses: Pose[], offset: number[], timing: Timing) =>
     animate(f.hop, { transform: poses.map(pose), offset, easing: 'ease-in-out' }, { fill: 'forwards', ...timing }).finished;
   const spin = (angles: number[], timing: Timing) => animate(f.flip, {
@@ -100,7 +81,7 @@ export async function flingPawn(board: Board, positions: Player[], active: numbe
     spin([0, 810], { duration });
     await animate(pawn, { transform: [start, end] }, { duration, fill: 'forwards' }).finished;
 
-    sky.append(puff(end, animate));
+    stage.append(puff(end, animate));
     relax({ upper: 105, fore: 25, thigh: 24, shin: 12 }, 160);
     const flat: Pose = [LYING, 0, 1, 1];
     await hop([[LYING, 0, 1.3, .6], [LYING - 38, 0, .96, 1.05], [LYING, 0, 1.12, .84], flat, flat], [0, .22, .42, .52, 1], { duration: 1000 });
