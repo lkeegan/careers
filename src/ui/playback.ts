@@ -1,6 +1,6 @@
 import { boardSpot, placeTokens, turned } from './board.ts';
 import { flingPawn } from './fling.ts';
-import { animator, reducedMotion, rotations, standUp } from './motion.ts';
+import { animator, pace, reducedMotion, rotations, standUp } from './motion.ts';
 import type { Board } from './board.ts';
 import type { Timing } from './motion.ts';
 import type { Frame, GameView, Player, Position } from '../types.ts';
@@ -45,7 +45,7 @@ function roll(container: HTMLElement, dice: number[], duration: number) {
 }
 
 // Keep one stride cycle going across all the squares in a single run.
-async function runPawn(board: Board, positions: Player[], active: number, steps: Step[], duration: number, signal: AbortSignal) {
+async function runPawn(board: Board, positions: Player[], active: number, steps: Step[], signal: AbortSignal) {
   const player = steps[0].player;
   const pawn = board.tokens.children[player] as SVGGElement;
   const body = pawn.querySelector<SVGGElement>('.body')!;
@@ -64,17 +64,20 @@ async function runPawn(board: Board, positions: Player[], active: number, steps:
     legs.style.scale = `${facing} 1`;
     legs.removeAttribute('visibility');
     await extend(true);
-    const cycle = Math.min(420, duration);
-    const stride = (node: Element, angles: number[], delay: number) => animate(node, { transform: rotations(angles) },
-      { duration: cycle, iterations: Infinity, delay });
+    const cycle = 420;
+    const strides: Animation[] = [];
+    const stride = (node: Element, angles: number[], delay: number) => strides.push(animate(node, { transform: rotations(angles) },
+      { duration: cycle, iterations: Infinity, delay }));
     pawn.querySelectorAll('.thigh').forEach((thigh, i) => {
       const delay = -i * cycle / 2;
       stride(thigh, [-54, -27, 6, 28, 36, 15, -24, -48, -54], delay);
       stride(thigh.querySelector('.shin')!, [28, 14, 12, 18, 42, 88, 100, 70, 28], delay);
     });
-    animate(body, { translate: ['0 0', '0 -8px', '0 0'] },
-      { duration: cycle / 2, iterations: Infinity, easing: 'ease-in-out' });
-    for (const { pos } of steps) {
+    strides.push(animate(body, { translate: ['0 0', '0 -8px', '0 0'] },
+      { duration: cycle / 2, iterations: Infinity, easing: 'ease-in-out' }));
+    const timings = pace(steps.length);
+    let due = Number(document.timeline.currentTime);
+    for (const [i, { pos }] of steps.entries()) {
       if (signal.aborted || document.hidden) return;
       facing = Math.sign(across(pos) - across(positions[player].pos)) || facing;
       legs.style.scale = `${facing} 1`;
@@ -82,7 +85,13 @@ async function runPawn(board: Board, positions: Player[], active: number, steps:
       const start = pawn.style.transform;
       positions[player].pos = pos;
       placeTokens(board, positions, active);
-      await animate(pawn, { transform: [start, pawn.style.transform] }, { duration }).finished;
+      const { duration, easing } = timings[i];
+      for (const animation of strides) animation.updatePlaybackRate(Math.max(1, Math.min(2, 500 / duration)));
+      const run = animate(pawn, { transform: [start, pawn.style.transform] }, { duration, easing });
+      // Follow straight on from the last square, without waiting for the next frame.
+      run.startTime = due;
+      due += duration;
+      await run.finished;
     }
     // Blend the final stride back to a standing pose as the body lowers.
     const settle: Timing = { duration: 170, easing: 'ease-out', fill: 'forwards' };
@@ -107,7 +116,6 @@ export async function playMove(board: Board, before: GameView, frames: Frame[], 
   const wait = (time: number) => new Promise((resolve) => setTimeout(resolve, time));
   const still = reducedMotion();
   const positions = before.players.map((p) => ({ ...p }));
-  const stepDuration = Math.min(760, 11200 / frames.length);
   const rolls = frames.filter((f) => f.dice).length;
   const duration = Math.max(240, Math.min(960, 2400 / Math.max(1, rolls)));
   for (let i = 0; i < frames.length; i++) {
@@ -133,6 +141,6 @@ export async function playMove(board: Board, before: GameView, frames: Frame[], 
     }
     const start = i;
     while (frames[i + 1]?.player === frame.player) i++;
-    await runPawn(board, positions, before.active, frames.slice(start, i + 1) as Step[], stepDuration, signal);
+    await runPawn(board, positions, before.active, frames.slice(start, i + 1) as Step[], signal);
   }
 }

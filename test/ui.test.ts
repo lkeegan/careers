@@ -6,6 +6,7 @@ import { isGoal } from '../src/engine.ts';
 import type { PathId } from '../src/types.ts';
 import type { CardFace } from '../src/types.ts';
 import { layout } from '../src/ui/board.ts';
+import { pace } from '../src/ui/motion.ts';
 import { balanceFormula, randomFormula } from '../src/ui/formula.ts';
 
 test('sliders preserve the chosen target and use Happiness for the remainder', () => {
@@ -48,6 +49,20 @@ test('printed paths use neighbouring cells, meet their entrances and exits, and 
       assert.deepEqual([Math.abs(p.x - q.x), Math.abs(p.y - q.y)].sort((a, b) => a - b), [50, 200], id);
     }
     others.push(...steps);
+  }
+});
+
+test('pawns speed up to the middle of a run, and long runs take little longer than short ones', () => {
+  const time = (squares: number) => pace(squares).reduce((sum, { duration }) => sum + duration, 0);
+  for (const squares of [1, 2, 3, 4]) assert.ok(Math.abs(time(squares) / (squares * 760) - 1) < .1);
+  assert.ok(Math.abs(time(32) - 5600) < 50);
+  for (let squares = 2; squares <= 40; squares++) {
+    const times = pace(squares).map(({ duration }) => duration);
+    assert.ok(time(squares) >= time(squares - 1));
+    times.forEach((t, i) => {
+      assert.ok(Math.abs(t - times[squares - 1 - i]) < .01);
+      if (i && i < squares / 2) assert.ok(t <= times[i - 1] + .01);
+    });
   }
 });
 
