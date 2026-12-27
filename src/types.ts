@@ -102,7 +102,9 @@ export interface Offer { id: number; from: number; to: number; give: Side; get: 
 /** A step of the latest action, for the screen to animate. */
 export type Frame =
   | { dice: number[]; player?: undefined }
-  | { player: number; pos: Position; by?: 'catapult' | 'ambulance'; dice?: undefined };
+  | { player: number; pos: Position; dice?: undefined;
+      by?: 'catapult' | 'ambulance'; // instead of walking
+      double?: boolean }; // landed on Payday
 
 /** What a player may see of a game. */
 export interface GameView {

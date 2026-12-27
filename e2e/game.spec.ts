@@ -91,6 +91,17 @@ test('an ambulance takes a player to Hospital', async ({ table }) => {
   await expect(page.locator('#landing')).toContainText('Moved to Hospital');
 });
 
+test('money rains on a player who lands on Payday', async ({ table }) => {
+  table.deal(['Ann', 'Bob'], ([ann], game) => { ann.pos = { ring: 30 }; giveMove(game, ann, 2); });
+  const page = await table.open('Ann');
+  await page.locator('#actions').getByRole('button', { name: 'Use Move 2' }).click();
+  await expect(page.locator('.money')).toHaveCount(2);
+  await expect(page.locator('.money')).toHaveCount(0);
+  await expect(page.locator('#board .token')).toHaveCount(2);
+  await expect(page.locator('.arm')).toHaveCount(0);
+  await expect(page.locator('#landing')).toContainText('+£2,000 cash');
+});
+
 test('turning down or withdrawing an offer leaves the choice open', async ({ table }) => {
   table.deal(['Ann', 'Bob'], ([ann, bob], game) => {
     ann.pos = bob.pos = { ring: 10 };

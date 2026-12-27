@@ -3,7 +3,7 @@
 // Board, paths and cards live in `content` (see src/content/).
 
 import type {
-  Action, Card, Choice, Content, Corner, DealAction, DeckId, Effect, GameState, GameView, Goal, Move,
+  Action, Card, Choice, Content, Corner, DealAction, DeckId, Effect, Frame, GameState, GameView, Goal, Move,
   Offer, OfferAction, PathId, Pending, Player, Position, RingSpace, Side, Stat,
 } from './types.ts';
 
@@ -380,8 +380,8 @@ function move(c: Content, s: GameState, steps: number) {
   land(c, s);
 }
 
-function recordStep(s: GameState, player = s.active, by?: 'catapult' | 'ambulance') {
-  s.playback!.push({ player, pos: { ...s.players[player].pos }, ...(by && { by }) });
+function recordStep(s: GameState, player = s.active, how: Pick<Extract<Frame, { player: number }>, 'by' | 'double'> = {}) {
+  s.playback!.push({ player, pos: { ...s.players[player].pos }, ...how });
 }
 
 function advance(c: Content, s: GameState, p: Player, steps: number) {
@@ -390,8 +390,9 @@ function advance(c: Content, s: GameState, p: Player, steps: number) {
   const payday = cornerAt(c, 'payday');
   for (let i = 1; i <= steps; i++) {
     pos.ring = (pos.ring + 1) % c.ring.length;
-    recordStep(s);
-    if (pos.ring === payday) gain(p, 'cash', p.salary * (i === steps ? 2 : 1));
+    const double = pos.ring === payday && i === steps;
+    recordStep(s, s.active, double ? { double } : {});
+    if (pos.ring === payday) gain(p, 'cash', p.salary * (double ? 2 : 1));
   }
 }
 
@@ -422,7 +423,7 @@ function sendTo(c: Content, s: GameState, index: number, corner: Corner) {
   const p = s.players[index];
   p.pos = { ring: cornerAt(c, corner) };
   // Players only ever move out of turn by being bumped.
-  recordStep(s, index, index !== s.active ? 'catapult' : corner === 'infirmary' ? 'ambulance' : undefined);
+  recordStep(s, index, index !== s.active ? { by: 'catapult' } : corner === 'infirmary' ? { by: 'ambulance' } : {});
   p.arrival = null;
   p.doubleJoy = false;
 }

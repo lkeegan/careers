@@ -2,7 +2,7 @@
 
 import { el, turned } from './board.ts';
 import { pose } from './figure.ts';
-import { rotations, standUp } from './motion.ts';
+import { rotations } from './motion.ts';
 import { takeStage } from './stage.ts';
 import type { Board } from './board.ts';
 import type { Pose } from './figure.ts';
@@ -32,7 +32,7 @@ function puff(place: string, animate: Animate<Animation>) {
 }
 
 export async function flingPawn(board: Board, positions: Player[], active: number, step: Step, signal: AbortSignal) {
-  const { f, pawn, stage, start, end, from, to, animate, stop } = takeStage(board, positions, active, step, signal);
+  const { f, pawn, stage, start, end, from, to, grow, animate, stop } = takeStage(board, positions, active, step, signal);
   const a = turned(from), b = turned(to);
   const facing = b.x > a.x ? 1 : -1;
   const hop = (poses: Pose[], offset: number[], timing: Timing) =>
@@ -47,11 +47,6 @@ export async function flingPawn(board: Board, positions: Player[], active: numbe
         transform: [getComputedStyle(joint).transform, `rotate(${part === 'thigh' && i ? -angle : angle}deg)`],
       }, { duration, easing: 'ease-out', fill: 'forwards' }));
     }
-  };
-  const grow = async (out: boolean) => {
-    const timing: Timing = { duration: 230, easing: out ? 'cubic-bezier(.3, 1.5, .6, 1)' : 'ease-in-out', fill: 'both', direction: out ? 'normal' : 'reverse' };
-    for (const arm of f.all('arm')) animate(arm, { transform: ['scale(0)', 'scale(1)'] }, timing);
-    await standUp(animate, f.body, f.legs, timing).finished;
   };
 
   try {

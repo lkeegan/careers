@@ -377,6 +377,15 @@ test('playback follows the dice across Payday one square at a time', () => {
   assert.deepEqual(s.playback, [{ dice }, ...[31, 0, 1, 2, 3].map((ring) => ({ player: 0, pos: { ring } }))]);
 });
 
+test('playback marks landing on Payday, but not passing it or going bankrupt there', () => {
+  const from30 = (total: number) => rolled((_, p) => { p.pos = { ring: 30 }; }, (d) => sum(d) === total).s;
+  const paid = from30(2);
+  assert.deepEqual(paid.playback!.slice(1), [{ player: 0, pos: { ring: 31 } }, { player: 0, pos: { ring: 0 }, double: true }]);
+  assert.equal(paid.players[0].cash, 3000);
+  const broke = act(game((_, p) => { p.pos = { ring: 5 }; }), { type: 'bankrupt', player: 0 });
+  for (const s of [from30(5), broke]) assert.ok(s.playback!.every((frame) => !('double' in frame)));
+});
+
 test('playback records career entry before a bonus roll and skips Payday on Moon exit', () => {
   const farm = game((g, p) => {
     p.pos = { ring: 4 };
