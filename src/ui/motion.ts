@@ -10,3 +10,20 @@ export function standUp<T>(animate: Animate<T>, body: Element, legs: Element, op
   animate(legs, { transform: ['scaleY(0)', 'scaleY(1)'] }, options);
   return animate(body, { transform: ['translateY(0)', 'translateY(-44px)'] }, options);
 }
+
+/** Animate until `stop` is called or the signal aborts. Either way, everything is tidied up at once. */
+export function animator(signal: AbortSignal, tidy: () => void) {
+  const animations: Animation[] = [];
+  const animate: Animate<Animation> = (node, frames, options) => {
+    const animation = node.animate(frames, options);
+    animations.push(animation);
+    return animation;
+  };
+  const stop = () => {
+    signal.removeEventListener('abort', stop);
+    for (const animation of animations) animation.cancel();
+    tidy();
+  };
+  signal.addEventListener('abort', stop);
+  return { animate, stop };
+}

@@ -211,6 +211,7 @@ const bumping = () => act(game((g, p) => {
 test('bumping sends a player to Park Bench without salary', () => {
   const s = act(bumping(), { type: 'bump', target: 1 });
   assert.equal(s.players[1].pos.ring, ring('lost'));
+  assert.deepEqual(s.playback![0], { player: 1, pos: { ring: ring('lost') }, bumped: true });
   assert.equal(s.players[1].cash, 1000);
   assert.equal(s.players[0].joy, 4);
 });

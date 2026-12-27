@@ -45,7 +45,7 @@ function clearGame() {
 function startBoard() {
   const drawn = drawBoard(content, (space, place) =>
     zoomSquare($('zoom'), content, drawn, place, `${space.name}. ${describeSpace(content, space)}`));
-  $('board').replaceChildren(drawn.svg);
+  $('board').replaceChildren(drawn.svg, drawn.tokens);
   return drawn;
 }
 

@@ -62,6 +62,23 @@ test('landing on someone can be settled with a deal', async ({ table }) => {
   expect(table.room.game!.players[1].pos).toEqual({ ring: 10 });
 });
 
+test('a bumped player is catapulted to Park Bench', async ({ table }) => {
+  table.deal(['Ann', 'Bob', 'Cat'], ([ann, bob], game) => {
+    ann.pos = bob.pos = { ring: 24 };
+    game.pending = { type: 'bump', targets: [1] };
+  });
+  const ann = await table.open('Ann');
+  const tokens = ann.locator('#board .token');
+  await ann.locator('#landing').getByRole('button', { name: 'Send Bob to Park Bench' }).click();
+  await expect(tokens.locator('.arm')).toHaveCount(2);
+  await expect(ann.locator('.dust')).toBeAttached();
+  await expect(ann.locator('.dust')).not.toBeAttached();
+  // Bob is an ordinary pawn again, in the usual place.
+  await expect(tokens.locator('.arm')).toHaveCount(0);
+  expect(await tokens.evaluateAll((all) => all.map((token) => token.ariaLabel ?? token.getAttribute('aria-label')))).toEqual(['Ann', 'Bob', 'Cat']);
+  await expect(tokens.nth(1)).toHaveAttribute('style', /translate\(150px, 150px\)/);
+});
+
 test('turning down or withdrawing an offer leaves the choice open', async ({ table }) => {
   table.deal(['Ann', 'Bob'], ([ann, bob], game) => {
     ann.pos = bob.pos = { ring: 10 };
@@ -127,7 +144,7 @@ test('a dropped connection recovers, and an offline seat can be taken over', asy
 test('the board turns and its pawns stay upright', async ({ table }) => {
   table.deal(['Ann', 'Bob'], () => {});
   const page = await table.open('Ann');
-  const board = page.locator('#board svg');
+  const board = page.locator('#board > svg:first-child');
   const pawn = page.locator('.token').first();
   const angle = () => board.evaluate((node) => {
     const { a, b } = new DOMMatrix(getComputedStyle(node).transform);

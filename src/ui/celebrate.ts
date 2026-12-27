@@ -1,47 +1,20 @@
-import { COLOURS, el, group, ink, limb, pawn } from './board.ts';
+import { COLOURS, el, ink, pawn } from './board.ts';
+import { FEET, figure, pose } from './figure.ts';
 import { reducedMotion, rotations, standUp } from './motion.ts';
+import type { Figure, Pose } from './figure.ts';
 import type { Animate, Timing } from './motion.ts';
 import type { Player } from '../types.ts';
 
-const WIDTH = 640, HEIGHT = 380, FLOOR = 350, FEET = 41;
+const WIDTH = 640, HEIGHT = 380, FLOOR = 350;
 const PODIUM = 48;
 const GROW = 700; // legs first, then arms
 const PARTY = 500 + 2 * GROW; // when the celebration starts
 
-/** An arm hanging from the shoulder. Turning either part by a positive angle lifts it away from the body. */
-function arm(side: number, colour: string) {
-  const shoulder = el('g', { transform: `translate(${side * 14} -3) scale(${-side} 1)` });
-  const grow = el('g', { class: 'arm' });
-  const upper = el('g', { class: 'upper' });
-  const elbow = group(0, 17);
-  const fore = el('g', { class: 'fore' });
-  fore.append(limb(15, 7), el('circle', { cy: 19, r: 6.5, fill: `color-mix(in srgb, ${colour} 80%, white)`, stroke: ink, 'stroke-width': 3 }));
-  elbow.append(fore);
-  upper.append(limb(17, 7), elbow);
-  grow.append(upper);
-  shoulder.append(grow);
-  return shoulder;
-}
-
-type Figure = ReturnType<typeof figure>;
-function figure(player: Player, i: number, x: number, y: number, scale: number) {
+function dancer(player: Player, i: number, x: number, y: number, scale: number) {
   const token = pawn(player, i, 'party');
-  const body = token.querySelector('.body')!;
-  const base = body.previousSibling!;
-  body.append(arm(-1, COLOURS[i]), arm(1, COLOURS[i]));
-  // The shadow stays on the ground while everything else jumps.
-  const flip = el('g', {}, base, body);
-  const hop = el('g', {}, flip);
-  token.append(hop);
   const place = el('g', { transform: `translate(${x} ${y - FEET * scale}) scale(${scale})` }, token);
-  return { place, body, hop, flip, shadow: token.querySelector('ellipse')!, legs: token.querySelector('.legs')!,
-    all: (part: string) => [...token.querySelectorAll('.' + part)] };
+  return { place, ...figure(token, COLOURS[i]) };
 }
-
-/** Jump, lean and squash, pivoting on the feet. */
-type Pose = [y: number, lean: number, wide: number, tall: number];
-const pose = ([y, lean, wide, tall]: Pose) =>
-  `translate(0px, ${y + FEET}px) rotate(${lean}deg) scale(${wide}, ${tall}) translate(0px, ${-FEET}px)`;
 
 function dance(f: Figure, animate: Animate<void>) {
   const grow: Timing = { duration: GROW, delay: 500, easing: 'cubic-bezier(.3, 1.5, .6, 1)', fill: 'both' };
@@ -155,11 +128,11 @@ export function celebrate(container: HTMLElement, players: Player[], winner: num
   const others = players.map((_, i) => i).filter((i) => i !== winner);
   others.forEach((i, k) => {
     const side = k % 2 ? 1 : -1;
-    const f = figure(players[i], i, middle + side * (130 + 71 * Math.floor(k / 2)), FLOOR + 6, 1.05);
+    const f = dancer(players[i], i, middle + side * (130 + 71 * Math.floor(k / 2)), FLOOR + 6, 1.05);
     svg.append(f.place);
     applaud(f, k, -side, animate);
   });
-  const star = figure(players[winner], winner, middle, FLOOR - PODIUM + 3, 1.4);
+  const star = dancer(players[winner], winner, middle, FLOOR - PODIUM + 3, 1.4);
   svg.append(star.place);
   dance(star, animate);
 

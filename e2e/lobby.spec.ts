@@ -22,7 +22,7 @@ test('two players join, choose formulas and start', async ({ table }) => {
   await expect(ann.getByRole('button', { name: 'Start game' })).toBeDisabled();
   for (const page of [ann, bob]) await page.getByRole('button', { name: 'Save formula' }).click();
   await ann.getByRole('button', { name: 'Start game' }).click();
-  for (const page of [ann, bob]) await expect(page.locator('#board svg')).toBeVisible();
+  for (const page of [ann, bob]) await expect(page.locator('#board > svg:first-child')).toBeVisible();
   await expect(ann.locator('#me')).toContainText('Ann (you)');
   await expect(ann.locator('#players')).toContainText('Bob');
 });

@@ -137,7 +137,8 @@ interface Lane { steps: Point[]; start: number; exit: number }
 interface Layout { ring: Point[]; lanes: Record<PathId, Lane> }
 /** Where a square is, and which way up it is printed. */
 export interface Place { pos: Position; spot: Point; angle: number }
-export interface Board { svg: SVGSVGElement; tokens: SVGGElement; lay: Layout }
+/** Pawns have a drawing of their own on top, so that moving them does not redraw the board. */
+export interface Board { svg: SVGSVGElement; tokens: SVGSVGElement; lay: Layout }
 
 const entries = <T>(byPath: Record<PathId, T>) => Object.entries(byPath) as [PathId, T][];
 const point = (x: number, y: number): Point => ({ x: x * 100, y: 2000 - y * 100 });
@@ -320,7 +321,7 @@ function showTurn({ svg, tokens }: Omit<Board, 'lay'>, angle: number) {
   const radians = angle * Math.PI / 180;
   tokens.style.setProperty('--turn', `${angle}deg`);
   // Shrink just enough on the way round for the corners to stay within the table.
-  svg.style.transform = `rotate(${angle}deg) scale(${1 / (Math.abs(Math.cos(radians)) + Math.abs(Math.sin(radians)))})`;
+  svg.style.transform = tokens.style.transform = `rotate(${angle}deg) scale(${1 / (Math.abs(Math.cos(radians)) + Math.abs(Math.sin(radians)))})`;
 }
 
 export function turnBoard(board: Board) {
@@ -345,7 +346,8 @@ export function turnBoard(board: Board) {
 /** Clicking a square calls onOpen with its place on the board. */
 export function drawBoard(c: Content, onOpen: (space: RingSpace, place: Place) => void): Board {
   const lay = layout(c);
-  const svg = el('svg', { viewBox: '-4 -4 2008 2008', 'aria-label': 'Careers board' });
+  const viewBox = '-4 -4 2008 2008';
+  const svg = el('svg', { viewBox, 'aria-label': 'Careers board' });
   svg.append(el('rect', { x: -4, y: -4, width: 2008, height: 2008, fill: '#35261c' }),
     el('rect', { width: 2000, height: 2000, fill: '#6995a1' }));
   centre(svg);
@@ -376,8 +378,7 @@ export function drawBoard(c: Content, onOpen: (space: RingSpace, place: Place) =
   const details = el('g', { 'pointer-events': 'none' });
   for (const [id, lane] of entries(lay.lanes)) arrows(details, lane, id);
   svg.append(details);
-  const tokens = el('g', { 'pointer-events': 'none' });
-  svg.append(tokens);
+  const tokens = el('svg', { viewBox, class: 'tokens' });
   cancelAnimationFrame(frame);
   showTurn({ svg, tokens }, turn);
   return { svg, tokens, lay };

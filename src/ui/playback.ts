@@ -1,5 +1,6 @@
 import { boardSpot, placeTokens, turned } from './board.ts';
-import { reducedMotion, rotations, standUp } from './motion.ts';
+import { flingPawn } from './fling.ts';
+import { animator, reducedMotion, rotations, standUp } from './motion.ts';
 import type { Board } from './board.ts';
 import type { Timing } from './motion.ts';
 import type { Frame, GameView, Player, Position } from '../types.ts';
@@ -49,14 +50,10 @@ async function runPawn(board: Board, positions: Player[], active: number, steps:
   const pawn = board.tokens.children[player] as SVGGElement;
   const body = pawn.querySelector<SVGGElement>('.body')!;
   const legs = pawn.querySelector<SVGGElement>('.legs')!;
-  const animations: Animation[] = [];
-  const animate = (node: Element, frames: PropertyIndexedKeyframes, options: Timing) => {
-    const animation = node.animate(frames, options);
-    animations.push(animation);
-    return animation;
-  };
-  const cancel = () => animations.forEach((animation) => animation.cancel());
-  signal.addEventListener('abort', cancel, { once: true });
+  const { animate, stop } = animator(signal, () => {
+    legs.setAttribute('visibility', 'hidden');
+    legs.style.scale = body.style.rotate = '';
+  });
   const extend = async (out: boolean) => {
     const options: Timing = { duration: 265, easing: 'ease-in-out', fill: 'both', direction: out ? 'normal' : 'reverse' };
     await standUp(animate, body, legs, options).finished;
@@ -100,10 +97,7 @@ async function runPawn(board: Board, positions: Player[], active: number, steps:
   } catch (error) {
     if (!signal.aborted) throw error;
   } finally {
-    signal.removeEventListener('abort', cancel);
-    cancel();
-    legs.setAttribute('visibility', 'hidden');
-    legs.style.scale = body.style.rotate = '';
+    stop();
   }
 }
 
@@ -133,6 +127,10 @@ export async function playMove(board: Board, before: GameView, frames: Frame[], 
       continue;
     }
     if (still) continue;
+    if (frame.bumped) {
+      await flingPawn(board, positions, before.active, frame.player, frame.pos, signal);
+      continue;
+    }
     const start = i;
     while (frames[i + 1]?.player === frame.player) i++;
     await runPawn(board, positions, before.active, frames.slice(start, i + 1) as Step[], stepDuration, signal);

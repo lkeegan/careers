@@ -174,11 +174,14 @@ dialog button { margin: 8px 8px 0 0; }
 }
 
 #board text, #landing text, #zoom text { text-anchor: middle; font-family: 'Arial Narrow', 'Liberation Sans', Arial, sans-serif; }
-#board { aspect-ratio: 1; }
-#board svg { display: block; width: 100%; height: auto; background: #37271b; user-select: none; box-shadow: 0 0 24px #0005; }
+#board { position: relative; aspect-ratio: 1; }
+#board svg { display: block; width: 100%; height: auto; user-select: none; }
+#board > :first-child { background: #37271b; box-shadow: 0 0 24px #0005; }
+#board > .tokens { position: absolute; inset: 0; pointer-events: none; will-change: transform; }
 .space { cursor: pointer; }
 .space:hover > :first-child, .space:focus-visible > :first-child { fill: #fff8a2; stroke: #992e14; stroke-width: 6; }
 .token { filter: drop-shadow(3px 5px 3px #0007); }
+.dust { filter: blur(3px); }
 .token.active .pawn-body { stroke: white; stroke-width: 6; }
 #zoom { width: 100%; height: 100%; max-width: none; max-height: none; padding: 0; border: 0; border-radius: 0; background: none; overflow: hidden; outline: 0; cursor: zoom-out; }
 #zoom[open] { display: grid; place-items: center; }

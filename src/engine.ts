@@ -381,7 +381,8 @@ function move(c: Content, s: GameState, steps: number) {
 }
 
 function recordStep(s: GameState, player = s.active) {
-  s.playback!.push({ player, pos: { ...s.players[player].pos } });
+  // Players only ever move out of turn by being bumped.
+  s.playback!.push({ player, pos: { ...s.players[player].pos }, ...(player !== s.active && { bumped: true }) });
 }
 
 function advance(c: Content, s: GameState, p: Player, steps: number) {
