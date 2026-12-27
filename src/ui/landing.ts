@@ -29,6 +29,8 @@ export function showLanding(before?: RoomView) {
   const player = now.players[me];
   const pos = landed ? landed.pos : resolved ? old.players[me].pos : player.pos;
   const space = spaceAt(content, pos);
+  // Ways in to a career do nothing until the next turn.
+  if (space.entrance && !pending) return;
   const dialog = $('landing');
   const results = old ? landingResults(content, old.players[me], player, pos) : [];
   if (player.pos.ring !== pos.ring && !player.pos.path) results.push(`Moved to ${spaceAt(content, player.pos).name}`);

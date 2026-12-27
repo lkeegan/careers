@@ -62,6 +62,29 @@ test('landing on someone can be settled with a deal', async ({ table }) => {
   expect(table.room.game!.players[1].pos).toEqual({ ring: 10 });
 });
 
+test('landing on the way in to a career only opens a popup for a choice', async ({ table }) => {
+  table.deal(['Ann', 'Bob'], ([ann, bob], game) => {
+    ann.pos = { ring: 3 };
+    bob.pos = { ring: 13 };
+    giveMove(game, ann, 1);
+    giveMove(game, bob, 1);
+  });
+  const ann = await table.open('Ann');
+  const bob = await table.open('Bob');
+  await ann.locator('#actions').getByRole('button', { name: 'Use Move 1' }).click();
+  await expect(ann.locator('#turn')).toHaveText("Bob's turn");
+  await expect(ann.locator('#landing')).toBeHidden();
+
+  // Bob lands on Ann, so there is something to decide, but nothing to read afterwards.
+  await expect(bob.locator('#turn')).toHaveText('Your turn');
+  table.room.game!.players[0].pos = { ring: 14 };
+  await bob.locator('#actions').getByRole('button', { name: 'Use Move 1' }).click();
+  await bob.locator('#landing').getByRole('button', { name: 'Let Ann stay' }).click();
+  await expect(bob.locator('#turn')).toHaveText("Ann's turn");
+  await expect(bob.locator('#landing')).toBeHidden();
+  await expect(ann.locator('#actions').getByRole('button', { name: 'Enter Going to Sea' }).first()).toBeVisible();
+});
+
 test('a bumped player is catapulted to Park Bench', async ({ table }) => {
   table.deal(['Ann', 'Bob', 'Cat'], ([ann, bob], game) => {
     ann.pos = bob.pos = { ring: 24 };
