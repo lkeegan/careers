@@ -110,7 +110,7 @@ function picture(g: SVGElement, id: string | number, y: number, scale = 1) {
 // Career cells are indexed from the lower left of the 20 × 20 printing grid.
 // The outer track starts at the lower right and runs clockwise.
 const routes: Record<PathId, [x: number, y: number][]> = {
-  farming: [[9.5,3],[9.5,4],[9.5,5],[9.5,6],[8.5,6],[7.5,6],[7.5,5],[7.5,4],[7.5,3]],
+  farming: [[9,3],[9,4],[9,5],[9,6],[8,6],[7,6],[7,5],[7,4],[7,3]],
   university: [[4,3],[4,4],[5,4],[5,5],[5,6],[4,6],[3,6]],
   business: [[3,8],[4,8],[5,8],[6,8],[6,9],[6,10],[6,11],[5,11],[4,11],[4,10],[3,10]],
   sea: [[3,13],[4,13],[5,13],[6,13],[6,14],[6,15],[5,15],[4,15],[4,16]],
@@ -119,11 +119,18 @@ const routes: Record<PathId, [x: number, y: number][]> = {
   uranium: [[16,11],[15,11],[14,11],[13,11],[13,10],[13,9],[13,8],[14,8],[15,8],[15,9],[16,9]],
   moon: [[16,6],[15,6],[14,6],[13,6],[12,6],[11,6],[11,5],[11,4],[12,4],[13,4],[14,4],[15,4],[15,3]],
 };
-const labels: Record<PathId, [x: number, y: number, title: string]> = {
-  farming: [9, 4.95, 'Farming'], university: [3.55, 4.25, 'University'],
-  business: [4.6, 9.5, 'Big Business'], sea: [4.6, 14.5, 'Going to Sea'],
-  politics: [9.65, 14.85, 'Politics'], hollywood: [14.5, 15.5, 'Hollywood'],
-  uranium: [15.35, 10.5, 'Uranium'], moon: [14.4, 5.5, 'Moon Expedition'],
+// Names are laid out as on the original, around the cell above each picture.
+// The words that start with a capital have an oversized first letter.
+type Word = [text: string, x: number, y: number, width?: number];
+const labels: Record<PathId, { cell: [x: number, y: number]; words: Word[]; art: number }> = {
+  farming: { cell: [8, 5], words: [['Farming', 0, 16]], art: 125 },
+  university: { cell: [3, 5], words: [['University', 82, 30, 124]], art: 135 },
+  business: { cell: [5, 9], words: [['BIG', -112, -8], ['Business', -28, 22, 130]], art: 120 },
+  sea: { cell: [5, 14], words: [['GOING TO', 0, -20], ['Sea', 0, 38]], art: 125 },
+  politics: { cell: [9, 14], words: [['Politics', -42, 18, 130]], art: 120 },
+  hollywood: { cell: [14, 14], words: [['Holly-', 0, 8], ['WOOD', 15, 32]], art: 120 },
+  uranium: { cell: [14, 10], words: [['Uranium', -52, 2, 130], ['PROSPECTING', -14, 28, 112], ['in', 0, 76], ['PERU', 0, 100]], art: 162 },
+  moon: { cell: [12, 5], words: [['EXPEDITION', 0, -8], ['TO THE', 0, 18], ['Moon', 0, 80]], art: 160 },
 };
 interface Point { x: number; y: number }
 interface Lane { steps: Point[]; start: number; exit: number }
@@ -148,6 +155,21 @@ export function layout(c: Content): Layout {
     lanes[id] = { steps, start, exit: path.exit };
   }
   return { ring, lanes };
+}
+
+/** Print a word of a career's name, standing on a line. */
+function nameWord(g: SVGElement, [text, x, y, width = 90]: Word) {
+  const word = (str: string, x: number, size: number, width: number, weight: number) => {
+    const part = group(x, 0);
+    print(part, str, y - size * .34, size, width, ink, weight);
+    g.append(part);
+  };
+  if (!/^[A-Z][a-z]/.test(text)) { word(text, x, 20, width, 800); return; }
+  const rest = text.slice(1).toUpperCase();
+  const initial = measure(text[0], 56, 950) + 2;
+  const others = Math.min(measure(rest, 20, 800), width - initial);
+  word(text[0], x - others / 2, 56, initial, 950);
+  word(rest, x + initial / 2, 20, others, 800);
 }
 
 function outside(c: Content, i: number, upright: boolean) {
@@ -343,17 +365,11 @@ export function drawBoard(c: Content, onOpen: (space: RingSpace, place: Place) =
   c.ring.forEach((space, i) => spaceGroup(space, { ring: i }, lay.ring[i], 90 * Math.floor(i / 8)).append(...outside(c, i, false).childNodes));
   for (const [id, lane] of entries(lay.lanes)) {
     const angle = 90 * Math.floor(lane.start / 8);
-    const [x, y, title] = labels[id];
-    const spot = point(x, y);
+    const { cell: [x, y], words, art } = labels[id];
+    const spot = point(x + .5, y + .5);
     const label = group(spot.x, spot.y, angle);
-    const wide = ['business','sea','moon','uranium'].includes(id);
-    const art = group(0, wide ? 62 : 40);
-    picture(art, id, 0, .84);
-    label.append(art);
-    const heading = group(0, wide ? -50 : -30);
-    print(heading, title[0], -13, 49, 58, ink, 950);
-    print(heading, title.slice(1).toUpperCase(), 22, 20, 86, ink, 800);
-    label.append(heading);
+    for (const word of words) nameWord(label, word);
+    picture(label, id, art, .84);
     svg.append(label);
     c.paths[id].spaces.forEach((space, i) => spaceGroup(space, { path: id, step: i }, lane.steps[i], angle).append(...inside(c, id, i, lane.steps, angle).childNodes));
   }

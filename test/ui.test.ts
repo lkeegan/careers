@@ -45,8 +45,7 @@ test('printed paths use neighbouring cells, meet their entrances and exits, and 
       if (i) assert.equal(Math.abs(p.x - steps[i - 1].x) + Math.abs(p.y - steps[i - 1].y), 100);
     }
     for (const [p, q] of [[steps[0], ring[start]], [steps.at(-1)!, ring[exit]]]) {
-      const [along, across] = [Math.abs(p.x - q.x), Math.abs(p.y - q.y)].sort((a, b) => a - b);
-      assert.ok(along <= 50 && across === 200, id);
+      assert.deepEqual([Math.abs(p.x - q.x), Math.abs(p.y - q.y)].sort((a, b) => a - b), [50, 200], id);
     }
     others.push(...steps);
   }
