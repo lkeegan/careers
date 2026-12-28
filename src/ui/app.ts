@@ -6,6 +6,7 @@ import { drawBoard, placeTokens, turnBoard } from './board.ts';
 import { describeSpace } from './describe.ts';
 import { closeDialogs } from './dialogs.ts';
 import { $ } from './dom.ts';
+import { follow, following, setFollowing } from './follow.ts';
 import { refreshLanding, showLanding } from './landing.ts';
 import { showLobby } from './lobby.ts';
 import { connect } from './net.ts';
@@ -87,6 +88,8 @@ async function receive(next: RoomView) {
   setGame(latest);
   show('game');
   render();
+  // Stay with whoever moved until the next player does.
+  if (changed) follow(board!, latest.players[before?.game?.active ?? latest.active].pos);
   if (latest.winner !== null) {
     if (before?.game?.winner == null) showWinner();
     else if ($('win').open) renderWinActions();
@@ -118,6 +121,13 @@ $('dialog').onclose = () => {
 $('turn-board').onclick = () => {
   if (board) turnBoard(board);
   placeResult(true);
+};
+
+const followBox = $('follow');
+followBox.checked = following();
+followBox.onchange = () => {
+  setFollowing(followBox.checked);
+  if (board && !animation) follow(board, game().players[game().active].pos);
 };
 
 connect({

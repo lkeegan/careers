@@ -279,6 +279,32 @@ test('the board turns and its pawns stay upright', async ({ table }) => {
   expect(await lean()).toBe(0);
 });
 
+test('the board can turn to follow play', async ({ table }) => {
+  table.deal(['Ann', 'Bob'], ([ann, bob], game) => {
+    ann.pos = { ring: 9 }; bob.pos = { path: 'moon', step: 10 };
+    giveMove(game, ann, 1); giveMove(game, bob, 1);
+  });
+  const [ann, bob] = [await table.open('Ann'), await table.open('Bob')];
+  const lean = (page: typeof ann, square: string) => page.locator('#board').getByRole('button', { name: square, exact: true }).locator('text').first()
+    .evaluate((node) => {
+      const { a, b } = (node as SVGGraphicsElement).getScreenCTM()!;
+      return Math.abs(Math.round(Math.atan2(b, a) * 180 / Math.PI));
+    });
+  expect(await lean(ann, 'Pay Food Bills')).toBe(90);
+  const option = ann.getByRole('checkbox', { name: 'Turn the board to follow play' });
+  await option.check();
+  await expect.poll(() => lean(ann, 'Pay Food Bills')).toBe(0);
+  await ann.locator('#actions').getByRole('button', { name: 'Use Move 1' }).click();
+  await bob.locator('#actions').getByRole('button', { name: 'Use Move 1' }).click();
+  await expect(ann.locator('#result')).toContainText('Bob: Successful landing');
+  await expect.poll(() => lean(ann, 'Successful landing')).toBe(0);
+  // Bob's screen is his own, and Ann's remembers what she chose.
+  expect(await lean(bob, 'Pay Food Bills')).toBe(90);
+  await ann.reload();
+  await expect(option).toBeChecked();
+  await expect.poll(() => lean(ann, 'Pay Food Bills')).toBe(0);
+});
+
 test('a square opens in the middle of the screen and closes again', async ({ table }) => {
   table.deal(['Ann', 'Bob'], () => {});
   const page = await table.open('Ann');

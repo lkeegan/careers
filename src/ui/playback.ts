@@ -1,8 +1,9 @@
 import content from '../content/careers.ts';
 import { spaceAt } from '../engine.ts';
-import { boardSpot, placeTokens, turned } from './board.ts';
+import { TURNING, boardSpot, placeTokens, turned } from './board.ts';
 import { fetchPawn } from './ambulance.ts';
 import { flingPawn } from './fling.ts';
+import { follow } from './follow.ts';
 import { launchRocket } from './launch.ts';
 import { animator, pace, reducedMotion, rotations, standUp } from './motion.ts';
 import { drinkCocktail } from './vacation.ts';
@@ -84,6 +85,7 @@ async function runPawn(board: Board, positions: Player[], active: number, steps:
     let due = Number(document.timeline.currentTime);
     for (const [i, { pos }] of steps.entries()) {
       if (signal.aborted || document.hidden) return;
+      follow(board, pos);
       facing = Math.sign(across(pos) - across(positions[player].pos)) || facing;
       legs.style.scale = `${facing} 1`;
       body.style.rotate = `${facing * 7}deg`;
@@ -142,6 +144,8 @@ export async function playMove(board: Board, before: GameView, frames: Frame[], 
     if (still) continue;
     if (frame.by) {
       await { catapult: flingPawn, ambulance: fetchPawn }[frame.by](board, positions, before.active, frame, signal);
+      if (signal.aborted) return;
+      if (frame.player === before.active && follow(board, frame.pos)) await wait(TURNING);
       continue;
     }
     const start = i;

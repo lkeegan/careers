@@ -146,6 +146,7 @@ aside { overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padd
 #prompt:empty, #message:empty { display: none; }
 #actions { display: grid; gap: 8px; }
 .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+#follow-choice { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 14px; color: var(--soft); cursor: pointer; }
 #players { display: grid; gap: 10px; }
 #me:empty { display: none; }
 .player { border: 2px solid transparent; padding: 11px 14px; }

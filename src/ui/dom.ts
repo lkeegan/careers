@@ -5,7 +5,7 @@ import { withSymbols } from './symbols.ts';
 /** Elements that need more than a plain HTMLElement. */
 interface Elements {
   dialog: HTMLDialogElement; landing: HTMLDialogElement; zoom: HTMLDialogElement; win: HTMLDialogElement;
-  'join-form': HTMLFormElement; name: HTMLInputElement; join: HTMLButtonElement;
+  follow: HTMLInputElement; 'join-form': HTMLFormElement; name: HTMLInputElement; join: HTMLButtonElement;
   'seat-form': HTMLFormElement; 'lobby-start': HTMLButtonElement;
 }
 /** Find an element from index.html. */

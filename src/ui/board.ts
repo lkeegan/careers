@@ -303,12 +303,12 @@ export function cardFace(card: CardFace) {
   return { face, label };
 }
 
-/** How far this screen has turned the board, in degrees clockwise. Kept between games. */
+/** How far this screen has turned the board, in degrees clockwise. Can be negative. Kept between games. */
 export let turn = 0;
 
 /** Where a spot on the board appears once turned. */
 export function turned({ x, y }: Point): Point {
-  for (let i = turn / 90 % 4; i > 0; i--) [x, y] = [2000 - y, x];
+  for (let i = (turn / 90 % 4 + 4) % 4; i > 0; i--) [x, y] = [2000 - y, x];
   return { x, y };
 }
 
@@ -324,9 +324,21 @@ function showTurn({ svg, tokens }: Omit<Board, 'lay'>, angle: number) {
   svg.style.transform = tokens.style.transform = `rotate(${angle}deg) scale(${1 / (Math.abs(Math.cos(radians)) + Math.abs(Math.sin(radians)))})`;
 }
 
-export function turnBoard(board: Board) {
+/** How long the board takes to turn, in milliseconds. */
+export const TURNING = 700;
+
+/** Turn until the squares on a position's side of the board are the right way up. Returns false if they already are. */
+export function faceSpot(board: Board, pos: Position) {
+  const side = Math.floor((pos.path ? board.lay.lanes[pos.path].start : pos.ring) / 8);
+  const quarters = ((-side - turn / 90) % 4 + 4) % 4;
+  if (!quarters) return false;
+  turnBoard(board, quarters === 3 ? -90 : quarters * 90); // the shorter way round
+  return true;
+}
+
+export function turnBoard(board: Board, by = 90) {
   cancelAnimationFrame(frame);
-  turn += 90;
+  turn += by;
   if (reducedMotion()) { showTurn(board, turn); return; }
   // Give the board its own layer while it turns, so that it is not redrawn each time.
   const { style } = board.svg;
@@ -335,7 +347,7 @@ export function turnBoard(board: Board) {
   let start: number | undefined;
   const step = (now: number) => {
     start ??= now;
-    const t = Math.min(1, (now - start) / 700);
+    const t = Math.min(1, (now - start) / TURNING);
     showTurn(board, from + (turn - from) * (1 - Math.cos(t * Math.PI)) / 2);
     if (t < 1) frame = requestAnimationFrame(step);
     else style.willChange = '';
