@@ -1,11 +1,11 @@
 import content from '../src/content/careers.ts';
 import { apply } from '../src/engine.ts';
-import { expect, giveMove, test } from './table.ts';
+import { appears, expect, giveMove, test } from './table.ts';
 
 test('a move plays out, shows its result and passes the turn', async ({ table }) => {
   table.deal(['Ann', 'Bob'], ([ann], game) => { ann.pos = { ring: 9 }; giveMove(game, ann, 1); });
-  const ann = await table.open('Ann');
-  const bob = await table.open('Bob');
+  const ann = await table.open('Ann', { animated: true });
+  const bob = await table.open('Bob', { animated: true });
   await expect(ann.locator('#turn')).toHaveText('Your turn');
   await expect(bob.locator('#actions button')).toHaveCount(0);
   await ann.locator('#actions').getByRole('button', { name: 'Use Move 1' }).click();
@@ -26,8 +26,11 @@ test('everyone sees a result where the mover is', async ({ table }) => {
   const [ann, bob, cat] = [await table.open('Ann'), await table.open('Bob'), await table.open('Cat')]; // Cat is watching
   const move = (page: typeof ann) => page.locator('#actions').getByRole('button', { name: 'Use Move 1' }).click();
   await move(ann);
-  for (const page of [bob, cat]) await expect(page.locator('#result')).toContainText('Ann: Pay Food Bills−£250 cash');
-  await expect(ann.locator('#result')).toContainText(/^Pay Food Bills/);
+  // All at once, as it soon goes away.
+  await Promise.all([
+    expect(ann.locator('#result')).toContainText(/^Pay Food Bills/),
+    ...[bob, cat].map((page) => expect(page.locator('#result')).toContainText('Ann: Pay Food Bills−£250 cash')),
+  ]);
   await move(bob);
   const result = ann.locator('#result');
   await expect(result).toContainText('Bob: Successful landing+6 fame');
@@ -116,11 +119,11 @@ test('a bumped player is catapulted to Park Bench', async ({ table }) => {
     ann.pos = bob.pos = { ring: 24 };
     game.pending = { type: 'bump', targets: [1] };
   });
-  const ann = await table.open('Ann');
+  const ann = await table.open('Ann', { animated: true });
   const tokens = ann.locator('#board .token');
   await ann.locator('#landing').getByRole('button', { name: 'Send Bob to Park Bench' }).click();
-  await expect(tokens.locator('.arm')).toHaveCount(2);
-  await expect(ann.locator('.dust')).toBeAttached();
+  await appears(ann, '.token .arm');
+  await appears(ann, '.dust');
   await expect(ann.locator('.dust')).not.toBeAttached();
   // Bob is an ordinary pawn again, in the usual place.
   await expect(tokens.locator('.arm')).toHaveCount(0);
@@ -130,11 +133,11 @@ test('a bumped player is catapulted to Park Bench', async ({ table }) => {
 
 test('an ambulance takes a player to Hospital', async ({ table }) => {
   table.deal(['Ann', 'Bob'], ([ann], game) => { ann.pos = { path: 'uranium', step: 5 }; giveMove(game, ann, 1); });
-  const page = await table.open('Ann');
+  const page = await table.open('Ann', { animated: true });
   const tokens = page.locator('#board .token');
   await page.locator('#actions').getByRole('button', { name: 'Use Move 1' }).click();
-  await expect(page.locator('.ambulance')).toBeAttached();
-  await expect(page.locator('.ambulance')).not.toBeAttached({ timeout: 15_000 });
+  await appears(page, '.ambulance');
+  await expect(page.locator('.ambulance')).not.toBeAttached();
   await expect(tokens).toHaveCount(2);
   await expect(tokens.first()).toHaveAttribute('style', /translate\(150px, 1850px\)/);
   await expect(page.locator('#result')).toContainText('Moved to Hospital');
@@ -142,9 +145,9 @@ test('an ambulance takes a player to Hospital', async ({ table }) => {
 
 test('money rains on a player who lands on Payday', async ({ table }) => {
   table.deal(['Ann', 'Bob'], ([ann, bob], game) => { ann.pos = { ring: 30 }; bob.pos = { ring: 12 }; giveMove(game, ann, 2); });
-  const page = await table.open('Ann');
+  const page = await table.open('Ann', { animated: true });
   await page.locator('#actions').getByRole('button', { name: 'Use Move 2' }).click();
-  await expect(page.locator('.money')).toHaveCount(2);
+  await appears(page, '.money');
   await expect(page.locator('.money')).toHaveCount(0);
   await expect(page.locator('#board .token')).toHaveCount(2);
   await expect(page.locator('.arm')).toHaveCount(0);
@@ -153,21 +156,20 @@ test('money rains on a player who lands on Payday', async ({ table }) => {
 
 test('a player who arrives in Bermuda has a cocktail', async ({ table }) => {
   table.deal(['Ann', 'Bob'], ([ann], game) => { ann.pos = { ring: 22 }; giveMove(game, ann, 2); });
-  const page = await table.open('Ann');
+  const page = await table.open('Ann', { animated: true });
   await page.locator('#actions').getByRole('button', { name: 'Use Move 2' }).click();
-  await expect(page.locator('.token .cocktail')).toBeAttached();
-  await expect(page.locator('.token .sunglasses')).toBeAttached();
-  await expect(page.locator('#result')).toContainText('+4 happiness', { timeout: 15_000 });
+  await appears(page, '.token:has(.cocktail):has(.sunglasses)');
+  await expect(page.locator('#result')).toContainText('+4 happiness');
   await expect(page.locator('.cocktail, .sunglasses, .sunshine, .arm')).toHaveCount(0);
   await expect(page.locator('#board .token')).toHaveCount(2);
 });
 
 test('a rocket leaves when a player stops on a successful take-off', async ({ table }) => {
   table.deal(['Ann', 'Bob'], ([ann], game) => { ann.pos = { path: 'moon', step: 0 }; giveMove(game, ann, 1); });
-  const page = await table.open('Ann');
+  const page = await table.open('Ann', { animated: true });
   await page.locator('#actions').getByRole('button', { name: 'Use Move 1' }).click();
-  await expect(page.locator('.rocket')).toBeAttached();
-  await expect(page.locator('#result')).toContainText('+6 fame', { timeout: 15_000 });
+  await appears(page, '.rocket');
+  await expect(page.locator('#result')).toContainText('+6 fame');
   await expect(page.locator('.rocket, .dust, .arm')).toHaveCount(0);
   await expect(page.locator('#board .token')).toHaveCount(2);
 });
@@ -262,7 +264,7 @@ test('a dropped connection recovers, and an offline seat can be taken over', asy
 
 test('the board turns and its pawns stay upright', async ({ table }) => {
   table.deal(['Ann', 'Bob'], () => {});
-  const page = await table.open('Ann');
+  const page = await table.open('Ann', { animated: true });
   const board = page.locator('#board > svg:first-child');
   const pawn = page.locator('.token').first();
   const angle = () => board.evaluate((node) => {
@@ -284,7 +286,7 @@ test('the board can turn to follow play', async ({ table }) => {
     ann.pos = { ring: 9 }; bob.pos = { path: 'moon', step: 10 };
     giveMove(game, ann, 1); giveMove(game, bob, 1);
   });
-  const [ann, bob] = [await table.open('Ann'), await table.open('Bob')];
+  const [ann, bob] = [await table.open('Ann', { animated: true }), await table.open('Bob', { animated: true })];
   const lean = (page: typeof ann, square: string) => page.locator('#board').getByRole('button', { name: square, exact: true }).locator('text').first()
     .evaluate((node) => {
       const { a, b } = (node as SVGGraphicsElement).getScreenCTM()!;
@@ -307,7 +309,7 @@ test('the board can turn to follow play', async ({ table }) => {
 
 test('a square opens in the middle of the screen and closes again', async ({ table }) => {
   table.deal(['Ann', 'Bob'], () => {});
-  const page = await table.open('Ann');
+  const page = await table.open('Ann', { animated: true });
   const zoom = page.locator('#zoom');
   await page.getByRole('button', { name: 'Park Bench' }).click();
   await expect(zoom).toBeVisible();
@@ -332,8 +334,23 @@ test('player cards list degrees and careers, but not the current square', async 
   await expect(page.locator('#players .facts')).toHaveText(['misses next turn']);
 });
 
+test('only the actions can be pressed while choosing one', async ({ table }) => {
+  table.deal(['Ann', 'Bob'], ([ann, bob], game) => { ann.pos = { ring: 9 }; giveMove(game, ann, 1); giveMove(game, ann, 3); giveMove(game, bob, 2); });
+  const page = await table.open('Ann');
+  const cards = page.locator('.cards button');
+  await expect(cards).toHaveCount(3);
+  for (const card of await cards.all()) await expect(card).toBeDisabled();
+  await expect(page.locator('.player').first()).toHaveCSS('opacity', '0.5');
+  await page.locator('#actions').getByRole('button', { name: 'Use Move 1' }).click();
+  await expect(page.locator('#turn')).toHaveText("Bob's turn");
+  await expect(cards).toHaveCount(2);
+  for (const card of await cards.all()) await expect(card).toBeEnabled();
+  await expect(page.locator('.player').first()).toHaveCSS('opacity', '1');
+});
+
 test('cards open to show their full wording', async ({ table }) => {
   table.deal(['Ann', 'Bob'], ([ann], game) => {
+    game.active = 1; // cards cannot be opened while choosing an action
     const deck = game.decks.invite;
     ann.cards.push(...deck.splice(deck.findIndex((k) => k.doubleJoy), 1));
     giveMove(game, ann, 3);
@@ -356,9 +373,9 @@ test('winning opens a party that only a new game ends', async ({ table }) => {
     Object.assign(ann, { pos: { ring: 9 }, cash: 30000, renown: 20, joy: 20 });
     giveMove(game, ann, 1);
   });
-  const ann = await table.open('Ann');
-  const bob = await table.open('Bob');
-  const cat = await table.open('Cat');
+  const ann = await table.open('Ann', { animated: true });
+  const bob = await table.open('Bob', { animated: true });
+  const cat = await table.open('Cat', { animated: true });
   await ann.locator('#actions').getByRole('button', { name: 'Use Move 1' }).click();
   await expect(ann.getByRole('dialog', { name: 'You win!' })).toBeVisible();
   await expect(bob.getByRole('dialog', { name: 'Ann wins!' })).toBeVisible();

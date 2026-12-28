@@ -5,7 +5,7 @@ export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  workers: '75%',
+  workers: process.env.CI ? '75%' : '50%', // each needs up to 1 GB of memory
   timeout: 40_000,
   expect: { timeout: 10_000 },
   reporter: process.env.CI ? 'github' : 'list',
