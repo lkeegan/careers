@@ -130,6 +130,17 @@ test('money rains on a player who lands on Payday', async ({ table }) => {
   await expect(page.locator('#result')).toContainText('+£2,000 cash');
 });
 
+test('a player who arrives in Bermuda has a cocktail', async ({ table }) => {
+  table.deal(['Ann', 'Bob'], ([ann], game) => { ann.pos = { ring: 22 }; giveMove(game, ann, 2); });
+  const page = await table.open('Ann');
+  await page.locator('#actions').getByRole('button', { name: 'Use Move 2' }).click();
+  await expect(page.locator('.token .cocktail')).toBeAttached();
+  await expect(page.locator('.token .sunglasses')).toBeAttached();
+  await expect(page.locator('#result')).toContainText('+4 happiness', { timeout: 15_000 });
+  await expect(page.locator('.cocktail, .sunglasses, .sunshine, .arm')).toHaveCount(0);
+  await expect(page.locator('#board .token')).toHaveCount(2);
+});
+
 test('an amount is picked with a counter', async ({ table }) => {
   table.deal(['Ann', 'Bob'], ([ann], game) => { ann.pos = { ring: content.ring.findIndex((space) => space.name === 'Stock Market') - 1 }; ann.cash = 15_500; giveMove(game, ann, 1); });
   const page = await table.open('Ann');
