@@ -46,15 +46,19 @@ export function renderPanel() {
   $('offers').replaceChildren(...state.offers.map(offerCard));
   for (const id of ['deal', 'quit', 'new']) $(id).hidden = over || you === null;
 
+  // Players tend to press the cards they hold instead of the actions. Leave only the actions to press.
+  const choosing = $('actions').childElementCount > 0;
+  for (const id of ['me', 'players']) $(id).classList.toggle('resting', choosing);
+
   // Your own card has a fixed place. The others follow in turn order after you.
-  const cards = state.players.map(playerCard);
+  const cards = state.players.map((player, i) => playerCard(player, i, choosing));
   const first = you ?? 0;
   const inOrder = [...cards.slice(first), ...cards.slice(0, first)];
   $('me').replaceChildren(...(you === null ? [] : inOrder.splice(0, 1)));
   $('players').replaceChildren(...inOrder);
 }
 
-function playerCard(p: Player, i: number) {
+function playerCard(p: Player, i: number, choosing: boolean) {
   const you = room().you === i;
   const goal = you ? p.goal : null;
   const stat = (label: string, value: string | number, kind: string, target?: string | number | null) => h('div', { className: `stat ${kind}` },
@@ -70,15 +74,16 @@ function playerCard(p: Player, i: number) {
       stat('Happiness ♥', p.joy, 'joy', goal?.joy),
       stat('Salary', money(p.salary), 'salary')),
     facts.length > 0 && h('p', { className: 'facts', textContent: facts.join(' · ') }),
-    p.cards.length > 0 && h('ul', { className: 'cards' }, ...p.cards.map(cardItem)),
+    p.cards.length > 0 && h('ul', { className: 'cards' }, ...p.cards.map((held) => cardItem(held, choosing))),
     seatNote(i));
   card.style.setProperty('--player', COLOURS[i]);
   return card;
 }
 
-/** Cards can be opened to read everything printed on them. */
-function cardItem(card: Card) {
+/** Cards can be opened to read everything printed on them, except while choosing an action. */
+function cardItem(card: Card, choosing: boolean) {
   const open = button(describeCard(content, card), () => zoomCard($('zoom'), card, open), card.deck);
+  open.disabled = choosing;
   return h('li', {}, open);
 }
 
