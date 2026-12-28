@@ -46,7 +46,7 @@ test('Big Business landings exclude the entry fee and preserve the full reward',
       const after = next.players[s.active];
       assert.equal(after.cash, player.cash - (free ? 0 : 500) + (useCard ? 0 : 2000));
       assert.deepEqual(landingResults(content, player, after, next.landing!.pos),
-        useCard ? ['Miss your next turn'] : ['+£2,000 cash']);
+        useCard ? ['Miss a turn'] : ['+£2,000 cash']);
     }
   }
 });

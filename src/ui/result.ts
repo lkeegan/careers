@@ -1,4 +1,4 @@
-// What a square did to you, shown over your pawn until it fades away.
+// What a square did to a player, shown over their pawn until it fades away.
 
 import { turned } from './board.ts';
 import { $, h } from './dom.ts';
@@ -14,11 +14,12 @@ export function hideResult() {
   $('result').replaceChildren();
 }
 
-/** Keep the message by its spot after the board turns. */
-export function placeResult() {
+/** Put the message by its spot. It only slides there to follow the board as it turns. */
+export function placeResult(slide = false) {
   if (!spot) return;
   const { x, y } = turned(spot);
   const node = $('result');
+  node.style.transition = slide ? 'left .5s, top .5s' : 'none';
   const half = node.offsetWidth / 2 + 6;
   node.style.left = `clamp(${half}px, ${x / 20}%, 100% - ${half}px)`;
   node.style.top = `${y / 20}%`;

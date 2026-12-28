@@ -1,4 +1,4 @@
-// Shows what landing on a square did, or asks for any choice there in a popup.
+// Shows everyone what landing on a square did, or asks the player there for any choice in a popup.
 
 import content from '../content/careers.ts';
 import { spaceAt } from '../engine.ts';
@@ -15,31 +15,36 @@ import type { Board } from './board.ts';
 import type { RoomView } from '../server/room.ts';
 
 // The mover is often no longer the active player when the server replies.
-// Only that player's browser shows what the square did. It opens a popup for a choice,
-// which has to be made before the popup goes away.
+// Everyone sees what the square did, over the mover's pawn. A choice opens a popup in the
+// mover's browser instead, which has to be answered before the popup goes away.
 export function showLanding(before?: RoomView, board?: Board | null) {
   const { you: me } = room();
   const now = game();
-  if (me === null || now.winner !== null || $('dialog').open) return;
+  if (now.winner !== null) return;
   const old = before?.game;
   const pending = now.active === me ? now.pending : null;
-  const landed = old && now.landing?.player === me && now.landing.id !== old.landing?.id ? now.landing : null;
-  const previousChoice = old?.active === me ? old.pending?.type : undefined;
-  const resolved = old && previousChoice && !now.pending && ['bump', 'degree', 'gamble'].includes(previousChoice);
-  if (!landed && !resolved && (!pending || pending.type === 'stay')) return;
+  const landed = old && now.landing && now.landing.id !== old.landing?.id ? now.landing : null;
+  const previousChoice = old?.pending?.type;
+  const resolved = !!previousChoice && !now.pending;
+  const choosing = pending && pending.type !== 'stay';
+  if (!landed && !resolved && !choosing) return;
 
-  const player = now.players[me];
-  const pos = landed ? landed.pos : resolved ? old.players[me].pos : player.pos;
+  const mover = landed ? landed.player : resolved ? old!.active : now.active;
+  const player = now.players[mover];
+  const pos = landed ? landed.pos : resolved ? old!.players[mover].pos : player.pos;
   const space = spaceAt(content, pos);
-  const results = old ? landingResults(content, old.players[me], player, pos) : [];
+  const results = old ? landingResults(content, old.players[mover], player, pos) : [];
   if (player.pos.ring !== pos.ring && !player.pos.path) results.push(`Moved to ${spaceAt(content, player.pos).name}`);
   if (!pending) {
-    if (previousChoice === 'gamble' && !results.length && now.playback?.length) results.push('You broke even');
-    // Ways in to a career do nothing until the next turn.
-    if (!board || space.entrance || !(landed || results.length)) return;
-    showResult(boardSpot(board.lay, player.pos), space.name, results.length ? results : [describeSpace(content, space)]);
+    if (previousChoice === 'gamble' && !results.length && now.playback?.length) results.push('Broke even');
+    // Ways in to a career do nothing until the next turn. While someone else is choosing,
+    // there may be nothing to tell yet.
+    if (!board || space.entrance || !(results.length || (landed && !now.pending))) return;
+    showResult(boardSpot(board.lay, player.pos), mover === me ? space.name : `${player.name}: ${space.name}`,
+      results.length ? results : [describeSpace(content, space)]);
     return;
   }
+  if ($('dialog').open) return;
   if (player.arrival) results.push('You must enter on your next turn.');
   const dialog = $('landing');
 

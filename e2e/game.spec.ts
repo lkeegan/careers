@@ -15,8 +15,29 @@ test('a move plays out, shows its result and passes the turn', async ({ table })
   await expect(ann.getByRole('dialog')).toHaveCount(0);
   await expect(ann.locator('#turn')).toHaveText("Bob's turn");
   await expect(bob.locator('#turn')).toHaveText('Your turn');
-  await expect(bob.locator('#result')).toBeEmpty();
   await expect(result).toBeEmpty(); // goes away by itself
+});
+
+test('everyone sees a result where the mover is', async ({ table }) => {
+  table.deal(['Ann', 'Bob'], ([ann, bob], game) => {
+    ann.pos = { ring: 9 }; bob.pos = { path: 'moon', step: 10 };
+    giveMove(game, ann, 1); giveMove(game, bob, 1);
+  });
+  const [ann, bob, cat] = [await table.open('Ann'), await table.open('Bob'), await table.open('Cat')]; // Cat is watching
+  const move = (page: typeof ann) => page.locator('#actions').getByRole('button', { name: 'Use Move 1' }).click();
+  await move(ann);
+  for (const page of [bob, cat]) await expect(page.locator('#result')).toContainText('Ann: Pay Food Bills−£250 cash');
+  await expect(ann.locator('#result')).toContainText(/^Pay Food Bills/);
+  await move(bob);
+  const result = ann.locator('#result');
+  await expect(result).toContainText('Bob: Successful landing+6 fame');
+  // It appears over Bob's pawn, rather than sliding there from Ann's.
+  expect(await result.evaluate((node) => node.getAnimations().filter((a) => a instanceof CSSTransition).length)).toBe(0);
+  const message = (await result.boundingBox())!;
+  const pawn = (await ann.locator('#board .token').nth(1).boundingBox())!;
+  const middle = pawn.x + pawn.width / 2;
+  expect(middle).toBeGreaterThan(message.x);
+  expect(middle).toBeLessThan(message.x + message.width);
 });
 
 test('entering a career asks before taking the fee', async ({ table }) => {
@@ -171,7 +192,7 @@ test('an amount is picked with a counter', async ({ table }) => {
   const { getRandomValues } = crypto;
   crypto.getRandomValues = (array) => Object.assign(array!, { 0: rng });
   await popup.getByRole('button', { name: 'Buy 4 blocks for £12,000' }).click();
-  await expect(page.locator('#result')).toContainText('You broke even');
+  await expect(page.locator('#result')).toContainText('Broke even');
   crypto.getRandomValues = getRandomValues;
   await expect(popup).toBeHidden();
   await expect(page.locator('#turn')).toHaveText("Bob's turn");

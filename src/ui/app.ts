@@ -117,7 +117,7 @@ $('dialog').onclose = () => {
 
 $('turn-board').onclick = () => {
   if (board) turnBoard(board);
-  placeResult();
+  placeResult(true);
 };
 
 connect({

@@ -131,7 +131,7 @@ body:has(#lobby:not([hidden])) { background: radial-gradient(ellipse at top, #34
 #result {
   position: absolute; width: max-content; max-width: min(300px, 80%); padding: 8px 16px; border-radius: 12px;
   background: #131a33f2; box-shadow: 0 4px 16px #0009; text-align: center; pointer-events: none;
-  transform: translate(-50%, calc(-100% - 5cqw)); transition: left .5s, top .5s;
+  transform: translate(-50%, calc(-100% - 5cqw));
 }
 #result.below { transform: translate(-50%, 5cqw); }
 #result:empty { display: none; }

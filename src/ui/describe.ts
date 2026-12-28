@@ -127,6 +127,6 @@ export function landingResults(c: Content, previous: Player, player: Player, pos
   for (const [id, count] of Object.entries(player.experience) as [PathId, number][]) {
     if (count > (previous.experience[id] ?? 0)) results.push(`Completed ${c.paths[id].name} ×${count}`);
   }
-  if (player.skip > previous.skip) results.push('Miss your next turn');
+  if (player.skip > previous.skip) results.push('Miss a turn');
   return results;
 }
