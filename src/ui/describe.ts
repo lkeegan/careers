@@ -72,8 +72,9 @@ export function describeAction(c: Content, s: GameView, a: Move): string {
     case 'roll': return p.pos.path ? 'Roll one die' : 'Roll two dice';
     case 'payAndRoll': return 'Pay to leave, then roll';
     case 'enter': {
-      const path = c.paths[c.ring[p.pos.ring!].entrance!].name;
-      return a.steps ? `Enter ${path}, using Move ${a.steps}` : `Enter ${path}`;
+      const path = c.ring[p.pos.ring!].entrance!;
+      const { fee } = entryRoute(c, p, path)!;
+      return `Enter ${c.paths[path].name}${fee ? ` for ${money(fee)}` : ''}${a.steps ? `, using Move ${a.steps}` : ''}`;
     }
     case 'knowhow': return `Use Move ${a.steps}`;
     case 'invite': {

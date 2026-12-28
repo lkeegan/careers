@@ -100,7 +100,8 @@ class Table {
     this.broadcast();
   }
 
-  private broadcast() {
+  /** Tell every browser what the room looks like now. */
+  broadcast() {
     const online = new Set(this.sockets.keys());
     for (const [name, socket] of this.sockets) send(socket, roomView(this.room, name, online));
   }

@@ -5,7 +5,7 @@ export function openDialog(title: string, ...body: Node[]) {
   $('dialog').replaceChildren(h('h2', { textContent: title }), ...body);
   if (!$('dialog').open) $('dialog').showModal();
 }
-export const closeDialogs = () => { for (const id of ['dialog', 'landing', 'zoom', 'win'] as const) $(id).close(); };
+export const closeDialogs = () => { for (const id of ['dialog', 'zoom', 'win'] as const) $(id).close(); };
 /** Stop Escape and the back gesture closing a dialog that needs an answer. */
 export function holdOpen(dialog: HTMLDialogElement) {
   dialog.onkeydown = dialog.oncancel = (e: Event) => {

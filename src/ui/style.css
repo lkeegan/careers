@@ -131,6 +131,9 @@ body:has(#lobby:not([hidden])) { background: radial-gradient(ellipse at top, #34
 
 aside { overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 12px; }
 #choices, .player { background: var(--panel); border-radius: 12px; padding: 14px; }
+#situation:empty { display: none; }
+#situation h3 { font-size: 19px; }
+#situation p { margin: 4px 0 10px; }
 #prompt { margin: 0 0 10px; }
 #prompt:empty, #message:empty { display: none; }
 #actions { display: grid; gap: 8px; }
@@ -175,7 +178,7 @@ dialog button { margin: 8px 8px 0 0; }
   #players { grid-template-columns: 1fr 1fr; }
 }
 
-#board text, #landing text, #zoom text { text-anchor: middle; font-family: 'Arial Narrow', 'Liberation Sans', Arial, sans-serif; }
+#board text, #zoom text { text-anchor: middle; font-family: 'Arial Narrow', 'Liberation Sans', Arial, sans-serif; }
 #board { position: relative; aspect-ratio: 1; }
 #board svg { display: block; width: 100%; height: auto; user-select: none; }
 #board > :first-child { background: #37271b; box-shadow: 0 0 24px #0005; }
@@ -190,12 +193,7 @@ dialog button { margin: 8px 8px 0 0; }
 #zoom svg { height: min(88dvh, 92vw / var(--ratio), var(--limit)); aspect-ratio: var(--ratio); user-select: none; }
 html:has(#zoom[open]) { overflow: hidden; }
 
-#landing { width: min(430px, 94vw); max-height: 92dvh; text-align: center; padding: 20px; }
-#landing svg { display: block; height: clamp(145px, 30dvh, 245px); max-width: 100%; margin: 15px auto; }
-#landing p { margin: 8px 0 12px; }
-#landing .landing-caption { margin: 0 0 4px; color: var(--soft); font-size: 14px; }
 .landing-result { color: var(--cash); font-weight: 650; margin: 4px 0; }
-.landing-prompt { font-weight: 650; }
 .amount { display: flex; justify-content: center; align-items: center; gap: 8px; }
 .amount button { min-width: 48px; min-height: 44px; font-weight: 700; touch-action: manipulation; }
 .amount output { min-width: 2.2em; text-align: center; font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }

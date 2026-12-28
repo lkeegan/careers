@@ -1,14 +1,14 @@
 // Starts the page and passes each message from the server to the part that shows it.
 
 import content from '../content/careers.ts';
-import { waiting } from './actions.ts';
 import { drawBoard, placeTokens, turnBoard } from './board.ts';
 import { describeSpace } from './describe.ts';
 import { closeDialogs } from './dialogs.ts';
 import { $ } from './dom.ts';
 import { follow, following, setFollowing } from './follow.ts';
-import { refreshLanding, showLanding } from './landing.ts';
+import { showLanding } from './landing.ts';
 import { showLobby } from './lobby.ts';
+import { reducedMotion } from './motion.ts';
 import { connect } from './net.ts';
 import { renderPanel } from './panel.ts';
 import { playMove } from './playback.ts';
@@ -58,8 +58,6 @@ function render() {
   renderPanel();
 }
 
-const offerIds = (view?: RoomView) => String(view?.game?.offers.map((o) => o.id));
-
 async function receive(next: RoomView) {
   const before = setRoom(next);
   $('lobby-error').textContent = '';
@@ -77,10 +75,7 @@ async function receive(next: RoomView) {
   if (animation && before?.moves === next.moves) return;
   stopAnimation();
   const changed = before?.moves !== next.moves;
-  if (changed) {
-    $('message').textContent = '';
-    if (before?.game?.pending) $('landing').close();
-  }
+  if (changed) $('message').textContent = '';
   if (board && before?.game && next.moves === before.moves + 1 && next.game.playback?.length &&
       !document.hidden && !await animate(board, before.game, next.game)) return;
   const latest = room().game;
@@ -93,9 +88,13 @@ async function receive(next: RoomView) {
   if (latest.winner !== null) {
     if (before?.game?.winner == null) showWinner();
     else if ($('win').open) renderWinActions();
-  } else if (changed) showLanding(before, board);
-  // Offers come and go without counting as moves.
-  else if (offerIds(before) !== offerIds(next)) refreshLanding();
+  } else if (changed) {
+    if (before?.game) showLanding(before.game, board!);
+    // On a phone, the choices can be below the bottom of the screen.
+    if (latest.pending && latest.active === next.you) {
+      $('choices').scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+    }
+  }
 }
 
 /** Play the move that led to `next`. Returns false if something newer replaced it. */
@@ -113,11 +112,6 @@ async function animate(on: Board, before: GameView, next: GameView) {
   return true;
 }
 
-// Cancelling a deal or bankruptcy returns to the choice it was opened from.
-$('dialog').onclose = () => {
-  if (playing() && !animation && !waiting() && !$('landing').open) showLanding();
-};
-
 $('turn-board').onclick = () => {
   if (board) turnBoard(board);
   placeResult(true);
@@ -134,10 +128,8 @@ connect({
   onRoom: receive,
   onError(message) {
     $($('win').open ? 'win-error' : playing() ? 'message' : 'lobby-error').textContent = message;
-    if (playing() && !animation) {
-      render();
-      refreshLanding(message);
-    } else if (!playing() && hasRoom()) showLobby(room());
+    if (playing() && !animation) render();
+    else if (!playing() && hasRoom()) showLobby(room());
   },
   onStatus(ok) {
     $('connection').textContent = $('status').textContent = ok ? '' : 'Connection lost. Reconnecting…';

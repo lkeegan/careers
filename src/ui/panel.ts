@@ -1,10 +1,11 @@
 // The side panel: whose turn it is, what they can do and how everyone stands.
 
 import content from '../content/careers.ts';
+import { spaceAt } from '../engine.ts';
 import { act, moveButtons } from './actions.ts';
 import { COLOURS } from './board.ts';
-import { offerCard } from './deals.ts';
-import { DEGREES, describeCard, money } from './describe.ts';
+import { askBankruptcy, offerCard } from './deals.ts';
+import { DEGREES, describeCard, describeSpace, money } from './describe.ts';
 import { $, button, h, write } from './dom.ts';
 import { send } from './net.ts';
 import { game, room } from './session.ts';
@@ -18,7 +19,7 @@ const PROMPTS: Partial<Record<Pending['type'], string>> = {
 };
 
 /** What the player has to do, or who they are waiting for. */
-export function prompt() {
+function prompt() {
   const { active, pending, players, winner } = game();
   const { you } = room();
   const { name } = players[active];
@@ -29,7 +30,17 @@ export function prompt() {
       ? `${name} landed on you! Offer them a deal to stay where you are.` : `Waiting for ${name}.`;
   }
   if (!pending) return '';
-  return pending.type === 'pay' ? `You owe ${money(pending.amount)}.` : PROMPTS[pending.type] ?? '';
+  if (pending.type === 'pay') {
+    return `You owe ${money(pending.amount)}.${players[active].cash < pending.amount ? ' Could a deal raise the money?' : ''}`;
+  }
+  return PROMPTS[pending.type] ?? '';
+}
+
+/** The square that a choice is about. */
+function situation(p: Player) {
+  const space = spaceAt(content, p.pos);
+  return [h('h3', { textContent: space.name }), h('p', { textContent: describeSpace(content, space) }),
+    ...(p.arrival ? [h('p', { textContent: 'You must enter on your next turn.' })] : [])];
 }
 
 export function renderPanel() {
@@ -41,8 +52,9 @@ export function renderPanel() {
 
   $('turn').textContent = over ? 'Game over' : mine ? 'Your turn' : `${p.name}'s turn`;
   $('turn').style.color = over ? '' : COLOURS[state.active];
+  $('situation').replaceChildren(...(mine && state.pending ? situation(p) : []));
   write($('prompt'), prompt());
-  $('actions').replaceChildren(...(mine ? moveButtons(act) : []));
+  $('actions').replaceChildren(...(mine ? moveButtons((move) => (move.type === 'bankrupt' ? askBankruptcy() : act(move))) : []));
   $('offers').replaceChildren(...state.offers.map(offerCard));
   for (const id of ['deal', 'quit', 'new']) $(id).hidden = over || you === null;
 
