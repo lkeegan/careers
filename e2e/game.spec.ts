@@ -141,6 +141,16 @@ test('a player who arrives in Bermuda has a cocktail', async ({ table }) => {
   await expect(page.locator('#board .token')).toHaveCount(2);
 });
 
+test('a rocket leaves when a player stops on a successful take-off', async ({ table }) => {
+  table.deal(['Ann', 'Bob'], ([ann], game) => { ann.pos = { path: 'moon', step: 0 }; giveMove(game, ann, 1); });
+  const page = await table.open('Ann');
+  await page.locator('#actions').getByRole('button', { name: 'Use Move 1' }).click();
+  await expect(page.locator('.rocket')).toBeAttached();
+  await expect(page.locator('#result')).toContainText('+6 fame', { timeout: 15_000 });
+  await expect(page.locator('.rocket, .dust, .arm')).toHaveCount(0);
+  await expect(page.locator('#board .token')).toHaveCount(2);
+});
+
 test('an amount is picked with a counter', async ({ table }) => {
   table.deal(['Ann', 'Bob'], ([ann], game) => { ann.pos = { ring: content.ring.findIndex((space) => space.name === 'Stock Market') - 1 }; ann.cash = 15_500; giveMove(game, ann, 1); });
   const page = await table.open('Ann');

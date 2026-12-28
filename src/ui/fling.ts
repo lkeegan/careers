@@ -15,13 +15,13 @@ const LYING = 26; // how far that is from the ground when it lies on its side
 const SIZE = 2.5; // at the top of the flight, when it is closest to the viewer
 
 /** Clouds that billow outwards along the ground. */
-function puff(place: string, animate: Animate<Animation>) {
+export function puff(place: string, animate: Animate<Animation>, colours = ['#e9d9b8', '#d3bd93', '#f6ecd6']) {
   const dust = el('g', { class: 'dust' });
   dust.style.transform = place;
   for (let i = 0; i < 16; i++) {
     const angle = i / 16 * 2 * Math.PI;
     const far = i % 2 ? 1 : .66;
-    const cloud = el('circle', { r: 27, fill: ['#e9d9b8', '#d3bd93', '#f6ecd6'][i % 3] });
+    const cloud = el('circle', { r: 27, fill: colours[i % 3] });
     const at = (reach: number, rise: number, size: number) =>
       `translate(${Math.cos(angle) * 125 * far * reach}px, ${30 + (Math.sin(angle) * 42 - rise) * reach}px) scale(${size})`;
     animate(cloud, { transform: [at(.15, 0, .3), at(.8, 22, 1.25), at(1, 40, 1.5)], opacity: [.95, .85, 0], offset: [0, .4, 1] },

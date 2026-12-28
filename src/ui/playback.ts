@@ -3,6 +3,7 @@ import { spaceAt } from '../engine.ts';
 import { boardSpot, placeTokens, turned } from './board.ts';
 import { fetchPawn } from './ambulance.ts';
 import { flingPawn } from './fling.ts';
+import { launchRocket } from './launch.ts';
 import { animator, pace, reducedMotion, rotations, standUp } from './motion.ts';
 import { drinkCocktail } from './vacation.ts';
 import { rainMoney } from './windfall.ts';
@@ -148,7 +149,9 @@ export async function playMove(board: Board, before: GameView, frames: Frame[], 
     await runPawn(board, positions, before.active, frames.slice(start, i + 1) as Step[], signal);
     const last = frames[i] as Step;
     if (signal.aborted) return;
+    const { corner, name } = spaceAt(content, last.pos);
     if (last.double) await rainMoney(board, positions, before.active, last, signal);
-    else if (spaceAt(content, last.pos).corner === 'holiday') await drinkCocktail(board, positions, before.active, last, signal);
+    else if (corner === 'holiday') await drinkCocktail(board, positions, before.active, last, signal);
+    else if (name === 'Successful take-off') await launchRocket(board, positions, before.active, last, signal);
   }
 }
