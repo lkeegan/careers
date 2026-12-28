@@ -68,9 +68,9 @@ function applaud(f: Figure, i: number, facing: number, animate: Animate<void>) {
 
 /** Let paper fall over the canvas until the returned function is called. */
 function rain(canvas: HTMLCanvasElement) {
-  const scale = Math.min(2, devicePixelRatio || 1);
-  canvas.width = WIDTH * scale;
-  canvas.height = HEIGHT * scale;
+  // Sharp enough for falling paper, and much quicker to show than one drawn for a high-resolution screen.
+  canvas.width = WIDTH;
+  canvas.height = HEIGHT;
   const ctx = canvas.getContext('2d')!;
   const colours = [...COLOURS, '#c83325', '#fff2da'];
   const between = (a: number, b: number) => a + Math.random() * (b - a);
@@ -83,7 +83,6 @@ function rain(canvas: HTMLCanvasElement) {
   const draw = (now: number) => {
     const dt = Math.min(.05, (now - (last ?? now)) / 1000);
     last = now;
-    ctx.setTransform(scale, 0, 0, scale, 0, 0);
     ctx.clearRect(0, 0, WIDTH, HEIGHT);
     for (const p of pieces) {
       p.y += p.fall * dt;

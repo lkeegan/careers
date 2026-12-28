@@ -416,9 +416,11 @@ export function pawn(player: Player, i: number, id = 'pawn') {
   base.append(legs);
   const body = el('g', { class: 'body' });
   token.append(gradient, el('ellipse', { cx: 3, cy: 39, rx: 39, ry: 10, fill: '#20181255' }), base, body);
+  const shape = 'M-37 34Q-37 28 -29 24Q-13 10 -13 -9C-29 -21 -21 -49 0 -49C21 -49 29 -21 13 -9Q13 10 29 24Q37 28 37 34C37 48 -37 48 -37 34Z';
   body.append(
-    el('path', { class: 'pawn-body', fill: paint, stroke: ink, 'stroke-width': 3,
-      d: 'M-37 34Q-37 28 -29 24Q-13 10 -13 -9C-29 -21 -21 -49 0 -49C21 -49 29 -21 13 -9Q13 10 29 24Q37 28 37 34C37 48 -37 48 -37 34Z' }),
+    // Drawn, as a shadow filter on every pawn slows down each frame.
+    el('path', { class: 'shade', fill: '#0007', transform: 'translate(5 6)', d: shape }),
+    el('path', { class: 'pawn-body', fill: paint, stroke: ink, 'stroke-width': 3, d: shape }),
     el('path', { d: 'M-29 24Q0 34 29 24M-14 -9Q0 -4 14 -9', fill: 'none', stroke: '#231f1b88', 'stroke-width': 3 }),
     el('ellipse', { cx: -8, cy: -39, rx: 6, ry: 4, fill: '#ffffffac' }));
   print(body, player.name[0].toUpperCase(), 12, 23, 26, ink, 900);

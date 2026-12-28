@@ -13,7 +13,9 @@ const RAIN = 2600; // milliseconds until everything has landed
 const HEAD = -96; // top of a pawn with its legs out
 
 const between = (a: number, b: number) => a + Math.random() * (b - a);
-const pound = (y: number, size: number) => el('text', { y, 'font-size': size, 'font-weight': 900, fill: ink }, '£');
+// Drawn, as moving text is slow in Safari.
+const pound = (scale: number) => el('path', { d: 'M4.5 -3.5Q4 -6.5 .5 -6.5Q-3 -6.5 -3 -3V1.5Q-3 4.5 -5 5.5H5M-5.5 -.5H2', transform: `scale(${scale})`,
+  fill: 'none', stroke: ink, 'stroke-width': 2.4, 'stroke-linejoin': 'round' });
 
 function note(i: number) {
   const [paper, edge] = [['#a8d29a', '#4f8a4a'], ['#f0c08e', '#b06a35'], ['#a9cbe6', '#4a7ba6']][i % 3];
@@ -21,13 +23,13 @@ function note(i: number) {
     el('rect', { x: -29, y: -16, width: 58, height: 32, rx: 2, fill: paper, stroke: ink, 'stroke-width': 2.5 }),
     el('rect', { x: -24, y: -11, width: 48, height: 22, fill: 'none', stroke: edge, 'stroke-width': 2 }),
     el('circle', { r: 10, fill: '#fff2da', stroke: edge, 'stroke-width': 1.5 }),
-    pound(5.5, 16));
+    pound(.95));
 }
 
 const coin = () => el('g', {},
   el('circle', { r: 13, fill: '#f7c531', stroke: ink, 'stroke-width': 2.5 }),
   el('circle', { r: 9, fill: 'none', stroke: '#b98408', 'stroke-width': 1.5 }),
-  pound(5, 14));
+  pound(.85));
 
 /** The places something passes on its way down, evenly spaced in time. */
 function fall(isNote: boolean, onHead: boolean, x: number, y: number) {
